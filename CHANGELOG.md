@@ -11,6 +11,10 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 
 ## Unreleased
 
+## [26.2](https://github.com/anze3db/adventofcode/releases/tag/26.2) - 2026-11-30
+
+### Highlights
+
 **Upgrading:** run `adventofcode benchmark` for the whole folder once to move an existing README table to the new format. Until then, benchmarking a single day asks you to do that instead of overwriting the table.
 
 #### New
@@ -41,6 +45,21 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 - `adventofcode run` exits with a non-zero code when something goes wrong.
 - Importing `adventofcode` no longer creates a `.cache` file in the current directory; it's opened the first time an input or answer is cached. Set `AOC_CACHE` to keep it somewhere else. A cache created by another Python version gets a clear error instead of a `dbm.error` traceback.
 - Requests to adventofcode.com send a `User-Agent` that identifies the tool, as Advent of Code asks automated tools to do.
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+### What's Changed
+#### 🧰 Maintenance
+* Bump the "monthly" group with 3 updates across multiple ecosystems by @dependabot[bot] in https://github.com/anze3db/adventofcode/pull/73
+* Bump the "monthly" group with 3 updates across multiple ecosystems by @dependabot[bot] in https://github.com/anze3db/adventofcode/pull/74
+#### Other changes
+* [pre-commit.ci] pre-commit autoupdate by @pre-commit-ci[bot] in https://github.com/anze3db/adventofcode/pull/71
+
+**Full Changelog**: https://github.com/anze3db/adventofcode/compare/26.1...26.2
+
+### Contributors
+
+Thank you to everyone who contributed to this release: @anze3db
 
 ## [26.1](https://github.com/anze3db/adventofcode/releases/tag/26.1) - 2026-10-15
 

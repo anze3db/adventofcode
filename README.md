@@ -147,51 +147,42 @@ The README gets one row per day with its fastest solution. If you have more than
 
 > **Upgrading from an older version?** The first time, run `uv run adventofcode benchmark` for the whole folder. It benchmarks every day and migrates your README table to the new format. Until then, benchmarking a single day asks you to run the full benchmark instead, so the rest of your table isn't lost.
 
-Example README:
+Here's the table it generated for [anze3db/adventofcode2025](https://github.com/anze3db/adventofcode2025), with the 2025 solutions:
 
 <!-- BENCHMARK_RESULTS_START -->
 | Day | Stars | Part 1 | Part 2 | Total | Solution |
 |----:|:-----:|-------:|-------:|------:|:---------|
-| 01 | ⭐⭐ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 | [01.py](01.py) |
-| 02 | ⭐⭐ | 0.76ms 🟢 | 1.13ms 🟢 | 1.89ms 🟢 | [02.py](02.py) |
-| 03 | ⭐⭐ | 0.15ms 🟢 | 0.33ms 🟢 | 0.48ms 🟢 | [03.py](03.py) |
-| 04 | ⭐⭐ | 21.43ms 🟢 | 4.79ms 🟢 | 26.22ms 🟢 | [04.py](04.py) |
-| 05 | ⭐⭐ | 1.95ms 🟢 | 3.51ms 🟢 | 5.46ms 🟢 | [05.py](05.py) |
-| 06 | ⭐⭐ | 1.21ms 🟢 | 183.42ms 🟡 | 184.63ms 🟡 | [06-numpy.py](06-numpy.py) · 3 versions |
-| 07 | ⭐⭐ | 30.58ms 🟢 | 1.01s 🔴 | 1.04s 🔴 | [07.py](07.py) |
-| 08 | ⭐⭐ | 0.42ms 🟢 | 0.60ms 🟢 | 1.02ms 🟢 | [08.py](08.py) |
-| 09 | ⭐⭐ | 5.75ms 🟢 | 1.01s 🔴 | 1.02s 🔴 | [09.py](09.py) |
-| 10 | ⭐⭐ | 2.85ms 🟢 | 3.05ms 🟢 | 5.90ms 🟢 | [10.py](10.py) |
-| 11 | ⭐⭐ | 0.97ms 🟢 | 37.60ms 🟢 | 38.57ms 🟢 | [11.py](11.py) |
-| 12 | ⭐⭐ | 30.75ms 🟢 | 31.96ms 🟢 | 62.71ms 🟢 | [12.py](12.py) |
-| 13 | ⭐⭐ | 108.79ms 🟡 | 342.44ms 🟡 | 451.23ms 🟡 | [13.py](13.py) |
-| 14 | ⭐⭐ | 3.03ms 🟢 | 380.22ms 🟡 | 383.25ms 🟡 | [14.py](14.py) |
-| 15 | ⭐⭐ | 2.28ms 🟢 | 4.71ms 🟢 | 6.99ms 🟢 | [15.py](15.py) |
-| 16 | ⭐⭐ | 80.55ms 🟢 | 124.54ms 🟡 | 205.09ms 🟡 | [16.py](16.py) |
-| 17 | ⭐⭐ | 0.02ms 🟢 | 19.99ms 🟢 | 20.01ms 🟢 | [17.py](17.py) |
-| 18 | ⭐⭐ | 5.66ms 🟢 | 6.98s 🔴 | 6.99s 🔴 | [18.py](18.py) |
-| 19 | ⭐⭐ | 9.05ms 🟢 | 99.83ms 🟢 | 108.88ms 🟡 | [19.py](19.py) |
-| 20 | ⭐⭐ | 1.82s 🔴 | 210.00ms 🟡 | 2.03s 🔴 | [20-dijkstra.py](20-dijkstra.py) · 2 versions |
-| 21 | ⭐⭐ | 0.22ms 🟢 | 0.25ms 🟢 | 0.47ms 🟢 | [21.py](21.py) |
-| 22 | ⭐⭐ | 603.65ms 🟡 | 1.87s 🔴 | 2.47s 🔴 | [22.py](22.py) |
-| 23 | ⭐⭐ | 223.80ms 🟡 | 222.87ms 🟡 | 446.67ms 🟡 | [23.py](23.py) |
-| 24 | ⭐ | 0.94ms 🟢 | - | 0.94ms 🟢 | [24.py](24.py) |
-| 25 | ⭐ | 6.02ms 🟢 | - | 6.02ms 🟢 | [25.py](25.py) |
-| **Total** | **48** ⭐ | 2.96s 🔴 | 12.54s 🔴 | 15.50s 🔴 | |
+| 01 | ⭐⭐ | 0.07ms 🟢 | 0.08ms 🟢 | 0.15ms 🟢 | [01.py](https://github.com/anze3db/adventofcode2025/blob/main/01.py) |
+| 02 | ⭐⭐ | 0.10ms 🟢 | 0.12ms 🟢 | 0.22ms 🟢 | [02.py](https://github.com/anze3db/adventofcode2025/blob/main/02.py) |
+| 03 | ⭐⭐ | 0.05ms 🟢 | 0.14ms 🟢 | 0.19ms 🟢 | [03.py](https://github.com/anze3db/adventofcode2025/blob/main/03.py) |
+| 04 | ⭐⭐ | 0.01ms 🟢 | 0.34ms 🟢 | 0.35ms 🟢 | [04-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/04-numpy.py) · 2 versions |
+| 05 | ⭐⭐ | 0.24ms 🟢 | 0.08ms 🟢 | 0.32ms 🟢 | [05.py](https://github.com/anze3db/adventofcode2025/blob/main/05.py) |
+| 06 | ⭐⭐ | 0.07ms 🟢 | 0.04ms 🟢 | 0.11ms 🟢 | [06.py](https://github.com/anze3db/adventofcode2025/blob/main/06.py) |
+| 07 | ⭐⭐ | 0.02ms 🟢 | 0.11ms 🟢 | 0.13ms 🟢 | [07.py](https://github.com/anze3db/adventofcode2025/blob/main/07.py) |
+| 08 | ⭐⭐ | 0.31ms 🟢 | 0.40ms 🟢 | 0.71ms 🟢 | [08-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/08-numpy.py) · 2 versions |
+| 09 | ⭐⭐ | 0.07ms 🟢 | 0.47ms 🟢 | 0.54ms 🟢 | [09-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/09-numpy.py) · 2 versions |
+| 10 | ⭐⭐ | 0.47ms 🟢 | 2.89ms 🟢 | 3.36ms 🟢 | [10-bareiss.py](https://github.com/anze3db/adventofcode2025/blob/main/10-bareiss.py) · 3 versions |
+| 11 | ⭐⭐ | 0.06ms 🟢 | 0.23ms 🟢 | 0.29ms 🟢 | [11.py](https://github.com/anze3db/adventofcode2025/blob/main/11.py) |
+| 12 | ⭐⭐ | 0.04ms 🟢 | - | 0.04ms 🟢 | [12.py](https://github.com/anze3db/adventofcode2025/blob/main/12.py) |
+| **Total** | **24** ⭐ | 1.51ms 🟢 | 4.90ms 🟢 | 6.41ms 🟢 | |
 
 **Other versions**
 
 | Day | Solution | Stars | Part 1 | Part 2 | Total | vs fastest |
 |----:|:---------|:-----:|-------:|-------:|------:|:-----------|
-| 06 | [06-numpy.py](06-numpy.py) | ⭐⭐ | 1.21ms | 183.42ms | 184.63ms | 🏆 fastest |
-| 06 | [06-alt.py](06-alt.py) | ⭐⭐ | 2.98ms | 943.10ms | 946.08ms | 5.1× slower |
-| 06 | [06.py](06.py) | ⭐⭐ | 3.04ms | 3.91s | 3.91s | 21× slower |
-| 20 | [20-dijkstra.py](20-dijkstra.py) | ⭐⭐ | 1.82s | 210.00ms | 2.03s | 🏆 fastest |
-| 20 | [20.py](20.py) | ⭐⭐ | 47.46s | 4.28s | 51.74s | 25× slower |
+| 04 | [04-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/04-numpy.py) | ⭐⭐ | 0.01ms | 0.34ms | 0.35ms | 🏆 fastest |
+| 04 | [04.py](https://github.com/anze3db/adventofcode2025/blob/main/04.py) | ⭐⭐ | 5.50ms | 12.82ms | 18.32ms | 52× slower |
+| 08 | [08-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/08-numpy.py) | ⭐⭐ | 0.31ms | 0.40ms | 0.71ms | 🏆 fastest |
+| 08 | [08.py](https://github.com/anze3db/adventofcode2025/blob/main/08.py) | ⭐⭐ | 470.59ms | 448.94ms | 919.53ms | 1295× slower |
+| 09 | [09-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/09-numpy.py) | ⭐⭐ | 0.07ms | 0.47ms | 0.54ms | 🏆 fastest |
+| 09 | [09.py](https://github.com/anze3db/adventofcode2025/blob/main/09.py) | ⭐⭐ | 9.54ms | 120.99ms | 130.53ms | 242× slower |
+| 10 | [10-bareiss.py](https://github.com/anze3db/adventofcode2025/blob/main/10-bareiss.py) | ⭐⭐ | 0.47ms | 2.89ms | 3.36ms | 🏆 fastest |
+| 10 | [10-numpy.py](https://github.com/anze3db/adventofcode2025/blob/main/10-numpy.py) | ⭐⭐ | 0.62ms | 9.90ms | 10.52ms | 3.1× slower |
+| 10 | [10.py](https://github.com/anze3db/adventofcode2025/blob/main/10.py) | ⭐⭐ | 172.34ms | 209.66ms | 382.00ms | 114× slower |
 
 Legend: 🟢 < 100ms · 🟡 100ms - 1s · 🔴 > 1s · ⭐ part solved · ✏️ no answer yet · 🕑 not unlocked yet · ❌ error · ⏰ timed out (> 5 min)
 
-Measured with Python 3.14.8 on macOS arm64, last run 2024-12-26.
+Measured with Python 3.14.0 on macOS arm64, last run 2026-11-29.
 <!-- BENCHMARK_RESULTS_END -->
 
 ## Using AoC class

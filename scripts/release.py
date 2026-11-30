@@ -45,8 +45,6 @@ PACKAGE = tomllib.loads(PYPROJECT.read_text())["project"]["name"]
 #: YY.N, optionally a pre-release YY.NaM (PEP 440 alpha: 26.1a1, 26.1a2, then 26.1).
 VERSION_RE = re.compile(r"^(\d{2})\.(\d+)(?:a(\d+))?$")
 RELEASE_COMMIT_RE = re.compile(r"^Release \d{2}\.\d+(a\d+)?$")
-#: Commits that never make the notes: pre-commit.ci's hook updates.
-SKIPPED_COMMIT_RE = re.compile(r"^\[pre-commit\.ci\]")
 BOTS = re.compile(r"(\[bot\]$|^dependabot|^github-actions|^renovate)", re.IGNORECASE)
 
 
@@ -172,6 +170,17 @@ def contributors_from_commits(commits: list[dict]) -> list[str]:
     return list(seen)
 
 
+def drop_bot_new_contributors(generated: str) -> str:
+    """Remove bots from the "New Contributors" of GitHub's generated notes, and the heading if no one is left."""
+    lines = [
+        line
+        for line in generated.splitlines()
+        if not (m := re.match(r"\* @(\S+) made their first contribution", line.strip())) or not BOTS.search(m[1])
+    ]
+    text = "\n".join(lines)
+    return re.sub(r"## New Contributors\n+(?=##|\*\*|$)", "", text).strip()
+
+
 # --- GitHub / git plumbing ------------------------------------------------------
 
 
@@ -205,8 +214,8 @@ def has_pr_entries(generated: str) -> bool:
 
 
 def commit_notes(subjects: list[str]) -> str:
-    """A "Changes" list from commit subjects, without the release commits and pre-commit.ci updates."""
-    items = [s for s in subjects if s.strip() and not RELEASE_COMMIT_RE.match(s) and not SKIPPED_COMMIT_RE.match(s)]
+    """A "Changes" list from commit subjects, without the release commits themselves."""
+    items = [s for s in subjects if s.strip() and not RELEASE_COMMIT_RE.match(s)]
     if not items:
         return ""
     return "## Changes\n\n" + "\n".join(f"* {s}" for s in items)
@@ -330,7 +339,7 @@ def cmd_prepare(args: argparse.Namespace) -> None:
         check_releasable(target)
     changelog = CHANGELOG.read_text()
     highlights, changelog = split_unreleased(changelog)
-    generated = generated_notes(repo, version, previous, target)
+    generated = drop_bot_new_contributors(generated_notes(repo, version, previous, target))
     if not has_pr_entries(generated):
         # Pushed straight to main: list the commits instead of (nonexistent) PRs.
         changes = commit_notes(commit_subjects(previous, f"origin/{target}" if args.from_remote else "HEAD"))

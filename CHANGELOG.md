@@ -11,6 +11,8 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 
 ## Unreleased
 
+- New `adventofcode login` command: it walks you through copying your session cookie, checks it with adventofcode.com, and saves it to `~/.config/adventofcode/session` so every Advent of Code folder uses it. No more copying the cookie into each year's `.env` file. `AOC_SESSION` in the environment or `.env` still works and takes precedence. `adventofcode init` offers to log in when no cookie is set up.
+- An expired or mistyped session cookie gets a clear message telling you to run `adventofcode login`, instead of adventofcode.com's raw error.
 - Part 2 is only submitted once part 1 is solved. Before, a part 2 answer submitted too early got a "wrong level" response that was cached forever, so that answer could never be submitted again.
 - "You gave an answer too recently" responses are no longer cached, so the answer is submitted again on the next run.
 - `adventofcode init` adds `.cache*` to `.gitignore` (and creates `.gitignore` if it's missing). `.cache` didn't match the `.cache.db` input cache that Python 3.11 and 3.12 create on macOS, so puzzle inputs could end up in git.

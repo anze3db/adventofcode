@@ -1,14 +1,17 @@
 import argparse
+import getpass
 import importlib.util
 import os
 import sys
 from pathlib import Path
 from textwrap import dedent
 
-from dotenv import load_dotenv
+import requests
+from dotenv import dotenv_values, load_dotenv, set_key
 from rich.console import Console
 
-from adventofcode import SOLVED_STATUSES, AoC, AoCError
+from adventofcode import AOC_URL, SOLVED_STATUSES, AoC, AoCError, current_session, whoami
+from adventofcode.auth import clean_session, save_session
 from adventofcode.benchmark import RESULTS_FILE, run_benchmark
 from adventofcode.utils import (
     default_year,
@@ -76,14 +79,79 @@ def init_templates(year: int, output_dir: Path, days: int) -> None:
     env_path = output_dir / ".env"
     if not env_path.exists():
         env_path.write_text(
-            "# Set your Advent of Code session cookie below\n"
-            "# You can find it in your browser's developer tools after logging in to adventofcode.com.\n"
-            "# The name of the cookie is `session`.\n"
-            'AOC_SESSION=""\n'
+            "# Your Advent of Code session cookie comes from `adventofcode login`, which saves it for every folder.\n"
+            "# To use a different cookie in this folder only, set it here:\n"
+            '# AOC_SESSION=""\n'
             f"AOC_YEAR={year}\n",
             encoding="utf-8",
         )
-        console.log("Created .env file (remember to set your AOC_SESSION)")
+        console.log("Created .env file")
+
+    if current_session():
+        return
+    if sys.stdin.isatty():
+        answer = console.input("\nNo Advent of Code session cookie is set up yet. Log in now? [Y/n] ")
+        if not answer.strip().lower().startswith("n"):
+            login()
+            return
+    console.log("Run [bold]adventofcode login[/bold] to set up your session cookie before solving")
+
+
+LOGIN_INSTRUCTIONS = f"""\
+To fetch your puzzle inputs and submit answers, adventofcode needs your adventofcode.com [bold]session[/bold] cookie:
+
+  1. Log in at {AOC_URL} in your browser.
+  2. Open the developer tools (F12, or ⌥⌘I on a Mac) and go to Application (Chrome, Edge)
+     or Storage (Firefox, Safari) → Cookies → {AOC_URL}.
+  3. Copy the value of the cookie named [bold]session[/bold] and paste it below.
+"""
+
+
+def login(token: str | None = None) -> int:
+    """Check a session cookie with adventofcode.com and save it for every folder. Returns the exit code."""
+    if token is None:
+        if not sys.stdin.isatty():
+            token = sys.stdin.read()  # echo "$COOKIE" | adventofcode login
+        else:
+            console.print(LOGIN_INSTRUCTIONS)
+            token = getpass.getpass("Session cookie (hidden as you paste): ")
+    session = clean_session(token)
+    if not session:
+        console.print("[red]No cookie was entered[/red]")
+        return 1
+
+    try:
+        user = whoami(session)
+    except (AoCError, requests.RequestException) as e:
+        console.print(f"[red]Could not check the cookie with adventofcode.com: {e}[/red]")
+        return 1
+    if user is None:
+        console.print(
+            "[red]adventofcode.com didn't accept that cookie.[/red] Copy the value of the cookie named "
+            "[bold]session[/bold] again (only the value) and rerun [bold]adventofcode login[/bold]."
+        )
+        return 1
+
+    path = save_session(session)
+    console.print(f"[green]Logged in as [bold]{user}[/bold].[/green] Every Advent of Code folder will use it.")
+    console.print(f"Saved to {path}")
+    _sync_session_overrides(session)
+    return 0
+
+
+def _sync_session_overrides(session: str) -> None:
+    """AOC_SESSION wins over the saved cookie: update it in .env, and point out one set in the shell."""
+    env_path = Path(".env")
+    from_file = dotenv_values(env_path).get("AOC_SESSION") if env_path.exists() else None
+    if from_file and from_file != session:
+        set_key(env_path, "AOC_SESSION", session)
+        console.print("Updated AOC_SESSION in .env too")
+    from_environment = os.environ.get("AOC_SESSION")
+    if from_environment and from_environment not in {from_file, session}:
+        console.print(
+            "[yellow]AOC_SESSION is set in your shell and takes precedence over the saved cookie. "
+            "Unset it to use the new one.[/yellow]"
+        )
 
 
 def update_gitignore(gitignore_path: Path) -> None:
@@ -254,6 +322,22 @@ def main() -> None:
         help="Path to the day file to run (e.g., 01.py)",
     )
 
+    # Login command
+    subparsers.add_parser(
+        "login",
+        help="Set up your adventofcode.com session cookie",
+        description=(
+            "Check your adventofcode.com session cookie and save it, so every Advent of Code folder on this "
+            "computer can fetch inputs and submit answers."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=dedent("""\
+            Examples:
+                adventofcode login                       # Paste the cookie when asked
+                echo "$COOKIE" | adventofcode login      # Read the cookie from stdin
+            """),
+    )
+
     args = parser.parse_args()
 
     match args.command:
@@ -261,6 +345,8 @@ def main() -> None:
             init_templates(args.year, args.directory, num_days(args.year))
         case "benchmark":
             sys.exit(run_benchmark(args.path, AOC_YEAR))
+        case "login":
+            sys.exit(login())
         case "run":
             try:
                 sys.exit(run(args.filepath, benchmark=args.benchmark))

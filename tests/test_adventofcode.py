@@ -1,12 +1,13 @@
 import datetime as dt
 import json
+import os
 import uuid
 from pathlib import Path
 
 import pytest
 
 import adventofcode
-from adventofcode import benchmark, cli
+from adventofcode import auth, benchmark, cli
 from adventofcode.__about__ import __version__
 from adventofcode.benchmark import Result, split_day_name
 from adventofcode.utils import AOC_TZ, is_last_day, num_days, parse_day, unlock_time
@@ -224,6 +225,172 @@ def test_aoc_without_solver_needs_an_answer():
     aoc = adventofcode.AoC(day=1, year=2025)
     with pytest.raises(TypeError, match="part_2"):
         aoc.submit_p2()
+
+
+# --- session cookie -------------------------------------------------------------------------------------------------
+
+COOKIE = "53616c7465645f5f" + "0" * 112
+
+
+@pytest.mark.parametrize(
+    "pasted",
+    [
+        COOKIE,
+        f"  {COOKIE}\n",
+        f'"{COOKIE}"',
+        f"session={COOKIE}",
+        f"_ga=GA1.2.3; session={COOKIE}; _gid=GA1.2.4",
+        f"Cookie: session={COOKIE}",
+    ],
+)
+def test_clean_session(pasted: str):
+    assert auth.clean_session(pasted) == COOKIE
+
+
+def test_save_session_is_private():
+    path = auth.save_session(COOKIE)
+    assert auth.read_saved_session() == COOKIE
+    assert path.read_text() == f"{COOKIE}\n"
+    if os.name == "posix":
+        assert path.stat().st_mode & 0o777 == 0o600
+        assert path.parent.stat().st_mode & 0o077 == 0
+
+
+def test_saved_session_is_used(monkeypatch: pytest.MonkeyPatch):
+    assert adventofcode.current_session() is None
+    auth.save_session("saved")
+    assert adventofcode.current_session() == "saved"
+    # AOC_SESSION (from the environment or .env) wins over the saved cookie
+    monkeypatch.setattr(adventofcode, "AOC_SESSION", "from-env")
+    assert adventofcode.current_session() == "from-env"
+
+
+def logged_in_page(user: str) -> str:
+    return (
+        f'<html><body><header><div class="user">{user} <a class="supporter-badge">(AoC++)</a>'
+        '<span class="star-count">500*</span></div></header><main></main></body></html>'
+    )
+
+
+LOGGED_OUT_PAGE = '<html><body><header><a href="/2015/auth/login">[Log In]</a></header><main></main></body></html>'
+
+
+# What adventofcode.com sends back for a cookie it doesn't recognise
+UNKNOWN_COOKIE = FakeResponse("<!DOCTYPE HTML PUBLIC><html><head><title>500 Internal Server Error</title>", 500)
+
+
+@pytest.mark.parametrize(
+    ("response", "user"),
+    [
+        (FakeResponse(logged_in_page("anze3db")), "anze3db"),
+        (FakeResponse(LOGGED_OUT_PAGE), None),  # expired
+        (UNKNOWN_COOKIE, None),
+    ],
+)
+def test_whoami(monkeypatch: pytest.MonkeyPatch, response: FakeResponse, user: str | None):
+    monkeypatch.setattr(adventofcode.requests, "get", lambda *a, **kw: response)  # noqa: ARG005
+    assert adventofcode.whoami(COOKIE) == user
+
+
+def test_whoami_site_down(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(adventofcode.requests, "get", lambda *a, **kw: FakeResponse("Bad gateway", 502))  # noqa: ARG005
+    with pytest.raises(adventofcode.AoCError, match="502"):
+        adventofcode.whoami(COOKIE)
+
+
+@pytest.mark.usefixtures("session")
+@pytest.mark.parametrize(
+    "response",
+    [FakeResponse("Puzzle inputs differ by user.  Please log in to get your puzzle input.\n", 400), UNKNOWN_COOKIE],
+)
+def test_rejected_session_fetching_input(monkeypatch: pytest.MonkeyPatch, response: FakeResponse):
+    monkeypatch.setattr(adventofcode.requests, "get", lambda *a, **kw: response)  # noqa: ARG005
+    with pytest.raises(adventofcode.SessionExpiredError, match="adventofcode login"):
+        adventofcode.get_input(year=1, day=uuid.uuid4().int % 10**9)
+
+
+@pytest.mark.usefixtures("session")
+def test_expired_session_submitting(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(adventofcode.requests, "post", lambda *a, **kw: FakeResponse(LOGGED_OUT_PAGE))  # noqa: ARG005
+    with pytest.raises(adventofcode.SessionExpiredError):
+        adventofcode.submit_answer(year=1, day=1, level=1, answer=f"test-{uuid.uuid4()}")
+
+
+@pytest.fixture
+def login_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    """Run `login` in an empty folder, with adventofcode.com answering for the user "anze3db"."""
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("AOC_SESSION", raising=False)
+    users = {COOKIE: "anze3db"}
+    monkeypatch.setattr(cli, "whoami", users.get)
+    return tmp_path
+
+
+@pytest.mark.usefixtures("login_env")
+def test_login():
+    assert cli.login(f"session={COOKIE}") == 0
+    assert auth.read_saved_session() == COOKIE
+
+
+@pytest.mark.usefixtures("login_env")
+def test_login_rejected_cookie():
+    assert cli.login("not-a-cookie") == 1
+    assert auth.read_saved_session() is None
+
+
+@pytest.mark.usefixtures("login_env")
+def test_login_empty():
+    assert cli.login("  ") == 1
+
+
+@pytest.mark.usefixtures("login_env")
+def test_login_unreachable(monkeypatch: pytest.MonkeyPatch):
+    def offline(_session):
+        msg = "offline"
+        raise adventofcode.requests.ConnectionError(msg)
+
+    monkeypatch.setattr(cli, "whoami", offline)
+    assert cli.login(COOKIE) == 1
+    assert auth.read_saved_session() is None
+
+
+@pytest.mark.usefixtures("login_env")
+def test_login_asks_for_the_cookie(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]):
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: COOKIE)
+    assert cli.login() == 0
+    assert "https://adventofcode.com" in capsys.readouterr().out
+    assert auth.read_saved_session() == COOKIE
+
+
+def test_login_updates_env_file(login_env: Path):
+    (login_env / ".env").write_text('AOC_SESSION="expired"\nAOC_YEAR=2026\n')
+    assert cli.login(COOKIE) == 0
+    env = cli.dotenv_values(login_env / ".env")
+    assert env == {"AOC_SESSION": COOKIE, "AOC_YEAR": "2026"}
+
+
+def test_login_leaves_commented_env_file_alone(login_env: Path):
+    content = '# AOC_SESSION=""\nAOC_YEAR=2026\n'
+    (login_env / ".env").write_text(content)
+    assert cli.login(COOKIE) == 0
+    assert (login_env / ".env").read_text() == content
+
+
+def test_init_offers_to_log_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    logins = []
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.console, "input", lambda _prompt: "")
+    monkeypatch.setattr(cli, "login", lambda: logins.append(1) or 0)
+    cli.init_templates(2026, tmp_path, num_days(2026))
+    assert logins == [1]
+
+
+def test_init_does_not_ask_when_logged_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    auth.save_session(COOKIE)
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(cli.console, "input", pytest.fail)
+    cli.init_templates(2026, tmp_path, num_days(2026))
 
 
 # --- run ------------------------------------------------------------------------------------------------------------

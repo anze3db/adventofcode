@@ -17,6 +17,7 @@ from dotenv import load_dotenv
 from rich.console import Console
 
 from adventofcode.__about__ import __version__
+from adventofcode.auth import read_saved_session
 from adventofcode.utils import PART_1_RETURN_STR, PART_2_RETURN_STR, default_year, format_time, parse_day
 
 load_dotenv(Path(".env").absolute().as_posix())
@@ -30,8 +31,12 @@ AOC_SESSION = os.getenv("AOC_SESSION")
 AOC_YEAR = int(os.getenv("AOC_YEAR", str(default_year())))
 
 AOC_NOT_SET_MSG = (
-    "Set AOC_SESSION to your `session` cookie on adventofcode.com. You can add it to your .env file or "
-    "export it in your shell (export AOC_SESSION='your session cookie')"
+    "No Advent of Code session cookie is set up. Run `adventofcode login` to set it up for every folder, "
+    "or set AOC_SESSION in this folder's .env file."
+)
+SESSION_EXPIRED_MSG = (
+    "adventofcode.com didn't accept your session cookie. It has probably expired (they last about a month) "
+    "or wasn't copied completely: run `adventofcode login` to set up a new one."
 )
 
 SubmitStatus = Literal["correct", "incorrect", "already_solved", "too_recent", "skipped", "unknown"]
@@ -41,6 +46,13 @@ SOLVED_STATUSES = frozenset({"correct", "already_solved"})
 
 class AoCError(Exception):
     """Something went wrong talking to adventofcode.com."""
+
+
+class SessionExpiredError(AoCError):
+    """adventofcode.com doesn't recognise the session cookie."""
+
+    def __init__(self, msg: str = SESSION_EXPIRED_MSG):
+        super().__init__(msg)
 
 
 class PuzzleNotAvailableError(AoCError):
@@ -213,16 +225,49 @@ def _get(url: str, *, session: str | None) -> requests.Response:
     )
 
 
+def current_session() -> str | None:
+    """The session cookie: AOC_SESSION (from the environment or .env) first, then the one `adventofcode login` saved."""
+    return AOC_SESSION or read_saved_session()
+
+
 def _require_session() -> str:
-    if not AOC_SESSION:
+    if not (session := current_session()):
         raise AoCError(AOC_NOT_SET_MSG)
-    return AOC_SESSION
+    return session
+
+
+def _rejected(result: requests.Response) -> bool:
+    """Whether adventofcode.com rejected the session cookie we sent.
+
+    An expired cookie gets the logged-out page ("Please log in", a [Log In] link); a cookie the site doesn't
+    recognise at all gets a 500 Internal Server Error.
+    """
+    return result.status_code == 500 or "please log in" in result.text.lower() or "/auth/login" in result.text
+
+
+def whoami(session: str) -> str | None:
+    """The adventofcode.com user name for a session cookie, or None when the site doesn't accept the cookie."""
+    result = _get(f"{AOC_URL}/2015", session=session)  # The first event's page is always there.
+    if _rejected(result):
+        return None
+    if result.status_code != 200:
+        msg = f"Could not reach adventofcode.com ({result.status_code})"
+        raise AoCError(msg)
+    user = BeautifulSoup(result.text, features="html.parser").select_one("div.user")
+    if user is None:
+        return None
+    for extra in user.find_all(["span", "a"]):  # The star count and the AoC++ badge
+        extra.decompose()
+    return user.get_text(strip=True) or "an anonymous user"
 
 
 @cache
 def get_puzzle(day: int, year: int, part: int) -> str:
     console.log("Fetching puzzle text from server")
-    result = _get(f"{AOC_URL}/{year}/day/{day}", session=AOC_SESSION)
+    session = current_session()
+    result = _get(f"{AOC_URL}/{year}/day/{day}", session=session)
+    if session and _rejected(result):
+        raise SessionExpiredError
     if result.status_code != 200:
         msg = f"Could not fetch the puzzle for {year} day {day} ({result.status_code}): {result.text.strip()}"
         raise PuzzleNotAvailableError(msg)
@@ -242,6 +287,8 @@ def get_input(year: int, day: int) -> str:
     session = _require_session()
     console.log("Fetching from server")
     result = _get(f"{AOC_URL}/{year}/day/{day}/input", session=session)
+    if result.status_code != 200 and _rejected(result):
+        raise SessionExpiredError
     if result.status_code != 200:
         msg = f"Could not fetch {AOC_URL}/{year}/day/{day}/input ({result.status_code}): {result.text.strip()}"
         raise AoCError(msg)
@@ -279,6 +326,8 @@ def submit(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
         headers=HEADERS,
         timeout=10,
     )
+    if _rejected(result):
+        raise SessionExpiredError
     if result.status_code != 200:
         msg = f"Submitting the answer failed ({result.status_code}): {result.text.strip()}"
         raise AoCError(msg)

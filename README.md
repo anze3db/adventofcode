@@ -36,7 +36,7 @@ uv add adventofcode
 uv run adventofcode init
 ```
 
-This will generate the scripts for each day (12 puzzles since 2025, 25 before that), a `.env` file for your session cookie, and add `.env` and the cached puzzle inputs (`.cache*`) to `.gitignore`:
+This will generate the scripts for each day (12 puzzles since 2025, 25 before that), a `.env` file with the year, and add `.env` and the cached puzzle inputs (`.cache*`) to `.gitignore`:
 
 ```bash
 .
@@ -88,21 +88,17 @@ def part2(inp: str) -> str | int | None:
 ```
 ## Session cookie
 
-Before we can run these files we need to set up your session cookie. You can find the session cookie by going to [adventofcode.com] in your browser. Make sure you are logged in, then open your browser's developer tools and navigate to Application → Storage → Cookies. Look for the cookie named `session` and copy its value.
+To fetch your puzzle inputs and submit answers, adventofcode needs your adventofcode.com session cookie. Set it up once with
 
-
-Then  add the [adventofcode.com](https://adventofcode.com) session cookie value to your `.env` file:
-
-```
-# Set your Advent of Code session cookie below
-# You can find it in your browser's developer tools after logging in to adventofcode.com.
-# The name of the cookie is `session`.
-AOC_SESSION="YOUR_SESSION_COOKIE_HERE"
-AOC_YEAR=2026
-
+```bash
+uv run adventofcode login
 ```
 
-or to your environment variables:
+It tells you where to find the cookie named `session` in the developer tools. Paste its value, and `login` checks it with adventofcode.com and saves it to `~/.config/adventofcode/session` (only you can read the file), so every Advent of Code folder on your computer uses it. `adventofcode init` offers to log in when no cookie is set up yet.
+
+Session cookies expire after about a month. When yours does, `adventofcode run` tells you, and you run `adventofcode login` again.
+
+To use a different cookie in one folder, set `AOC_SESSION` in that folder's `.env` file, or in your environment. It takes precedence over the saved one:
 
 ```bash
 export AOC_SESSION="..."

@@ -13,3 +13,10 @@ def isolated_cache(tmp_path_factory: pytest.TempPathFactory):
     if adventofcode._cache is not None:
         adventofcode._cache.close()
     mp.undo()
+
+
+@pytest.fixture(autouse=True)
+def isolated_session(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch):
+    """Never read (or overwrite) the session cookie saved on this computer; each test starts logged out."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path_factory.mktemp("config")))
+    monkeypatch.setattr(adventofcode, "AOC_SESSION", None)

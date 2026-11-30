@@ -204,6 +204,16 @@ aoc.print_p2()  # prints the second part of the puzzle
 aoc.submit_p2("part 2 answer")  # submits the answer to the second part of the puzzle
 ```
 
+`print_p1()` and `print_p2()` show the puzzle in the terminal with its highlighted parts in bold, as on adventofcode.com. They often matter: in the examples, they mark what counts. To keep the description elsewhere, `get_puzzle()` returns it as plain text, Markdown or HTML:
+
+```python
+aoc.get_puzzle(1)  # part 1 as plain text
+aoc.get_puzzle(1, format="markdown")  # highlights in bold, code as code
+aoc.get_puzzle(2, format="html")  # the page's <article> as it is
+```
+
+In Markdown, an example with highlighted parts stays an HTML `<pre>` block, since Markdown can't highlight inside a code block. Markdown previews (GitHub, VS Code, ...) still show the highlights.
+
 ### Happy solving 🎄
 
 Enjoy and have fun!

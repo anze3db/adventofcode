@@ -18,6 +18,7 @@ from rich.console import Console
 
 from adventofcode.__about__ import __version__
 from adventofcode.auth import read_saved_session
+from adventofcode.puzzle import to_markdown, to_rich, to_text
 from adventofcode.utils import PART_1_RETURN_STR, PART_2_RETURN_STR, default_year, format_time, parse_day
 
 load_dotenv(Path(".env").absolute().as_posix())
@@ -39,6 +40,7 @@ SESSION_EXPIRED_MSG = (
     "or wasn't copied completely: run `adventofcode login` to set up a new one."
 )
 
+PuzzleFormat = Literal["text", "markdown", "html"]
 SubmitStatus = Literal["correct", "incorrect", "already_solved", "too_recent", "skipped", "unknown"]
 # Answers that count as "this part is done": the next part can be submitted.
 SOLVED_STATUSES = frozenset({"correct", "already_solved"})
@@ -148,10 +150,15 @@ class AoC:
         self._print_puzzle(part=2)
 
     def _print_puzzle(self, part: int):
+        """Print the puzzle with its highlights and code styled, as on adventofcode.com."""
         try:
-            console.log(get_puzzle(self.day, self.year, part=part))
+            console.print(to_rich(get_puzzle_html(self.day, self.year, part=part)))
         except PuzzleNotAvailableError as e:
             console.log(f"[yellow]{e}[/yellow]")
+
+    def get_puzzle(self, part: int, format: PuzzleFormat = "text") -> str:  # noqa: A002
+        """The puzzle description for a part, as plain text, Markdown or HTML."""
+        return get_puzzle(self.day, self.year, part=part, format=format)
 
     def get_input(self):
         return get_input(year=self.year, day=self.day)
@@ -261,8 +268,27 @@ def whoami(session: str) -> str | None:
     return user.get_text(strip=True) or "an anonymous user"
 
 
+def get_puzzle(day: int, year: int, part: int, format: PuzzleFormat = "text") -> str:  # noqa: A002
+    """The puzzle description for a part.
+
+    `format` is "text" (plain text), "markdown" (highlights in bold, code as code; examples with highlights stay
+    HTML, since Markdown can't highlight inside a code block) or "html" (the page's <article> as it is).
+    """
+    html = get_puzzle_html(day, year, part=part)
+    match format:
+        case "html":
+            return html
+        case "markdown":
+            return to_markdown(html)
+        case "text":
+            return to_text(html)
+    msg = f"format must be 'text', 'markdown' or 'html', not {format!r}"
+    raise ValueError(msg)
+
+
 @cache
-def get_puzzle(day: int, year: int, part: int) -> str:
+def get_puzzle_html(day: int, year: int, part: int) -> str:
+    """The <article> with the description of a puzzle part, fetched once and cached."""
     console.log("Fetching puzzle text from server")
     session = current_session()
     result = _get(f"{AOC_URL}/{year}/day/{day}", session=session)
@@ -279,7 +305,7 @@ def get_puzzle(day: int, year: int, part: int) -> str:
         msg = f"Part {part} is not available yet"
         raise PuzzleNotAvailableError(msg)
 
-    return articles[part - 1].get_text()
+    return str(articles[part - 1])
 
 
 @cache

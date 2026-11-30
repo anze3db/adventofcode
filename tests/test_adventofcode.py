@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 import adventofcode
-from adventofcode import auth, benchmark, cli
+from adventofcode import auth, benchmark, cli, puzzle
 from adventofcode.__about__ import __version__
 from adventofcode.benchmark import Result, split_day_name
 from adventofcode.utils import AOC_TZ, is_last_day, num_days, parse_day, unlock_time
@@ -225,6 +225,111 @@ def test_aoc_without_solver_needs_an_answer():
     aoc = adventofcode.AoC(day=1, year=2025)
     with pytest.raises(TypeError, match="part_2"):
         aoc.submit_p2()
+
+
+# --- puzzle descriptions --------------------------------------------------------------------------------------------
+
+ARTICLE = (
+    '<article class="day-desc"><h2>--- Day 3: Test It ---</h2>'
+    '<p>The <span title="hover text">memory</span> is <em>corrupted</em>, see <a href="/2020/day/2">day 2</a>. '
+    "Use <code>mul(X,Y)</code>; the result is <code><em>161</em></code>, or <code>a<em>b</em>c</code>.</p>\n"
+    "<pre><code>plain\nexample</code></pre>\n"
+    "<p>Only the highlighted parts count:</p>\n"
+    "<pre><code>x<em>mul(2,4)</em>%&amp;mul[3,7]</code></pre>\n"
+    "<ul><li>A <em>star</em> item</li><li>Second_item with *stars*</li></ul>"
+    '<p>You get a <em class="star">*</em>.</p></article>'
+)
+
+
+def test_to_markdown():
+    assert puzzle.to_markdown(ARTICLE) == (
+        "## --- Day 3: Test It ---\n\n"
+        "The memory is **corrupted**, see [day 2](https://adventofcode.com/2020/day/2). "
+        "Use `mul(X,Y)`; the result is **`161`**, or <code>a<em>b</em>c</code>.\n\n"
+        "```\nplain\nexample\n```\n\n"
+        "Only the highlighted parts count:\n\n"
+        "<pre><code>x<em>mul(2,4)</em>%&amp;mul[3,7]</code></pre>\n\n"
+        "- A **star** item\n- Second\\_item with \\*stars\\*\n\n"
+        "You get a **\\***.\n"
+    )
+
+
+def test_to_text():
+    assert puzzle.to_text(ARTICLE) == (
+        "--- Day 3: Test It ---\n\n"
+        "The memory is corrupted, see day 2. Use mul(X,Y); the result is 161, or abc.\n\n"
+        "plain\nexample\n\n"
+        "Only the highlighted parts count:\n\n"
+        "x"
+        "mul(2,4)%&mul[3,7]\n\n"
+        "- A star item\n- Second_item with *stars*\n\n"
+        "You get a *.\n"
+    )
+
+
+def styled(renderable) -> dict[str, set[str]]:
+    """The styles each piece of text is shown with."""
+    from rich.console import Console  # noqa: PLC0415
+
+    console = Console(width=200, color_system="truecolor", force_terminal=True)
+    styles: dict[str, set[str]] = {}
+    for segment in console.render(renderable):
+        if segment.text.strip():
+            styles.setdefault(segment.text.strip(), set()).add(str(segment.style))
+    return styles
+
+
+def test_to_rich_keeps_the_highlights():
+    styles = styled(puzzle.to_rich(ARTICLE))
+    assert any("bold" in style for style in styles["corrupted"])
+    assert any("cyan" in style for style in styles["mul(X,Y)"])
+    # In the example, the highlighted part stands out from the rest of the code
+    assert any("bold" in style for style in styles["mul(2,4)"])
+    assert not any("bold" in style for style in styles["x"])
+    assert any("yellow" in style for style in styles["*"])
+
+
+@pytest.fixture
+def puzzle_page(monkeypatch: pytest.MonkeyPatch):
+    gets = []
+
+    def get(*args, **kwargs):
+        gets.append((args, kwargs))
+        return FakeResponse(f"<html><body><main>{ARTICLE}</main></body></html>")
+
+    monkeypatch.setattr(adventofcode.requests, "get", get)
+    return gets
+
+
+@pytest.mark.parametrize(
+    ("format_", "expected"),
+    [
+        ("text", "The memory is corrupted"),
+        ("markdown", "The memory is **corrupted**"),
+        ("html", "The <span"),
+    ],
+)
+def test_get_puzzle_formats(puzzle_page, format_: str, expected: str):
+    day = uuid.uuid4().int % 10**9
+    assert expected in adventofcode.get_puzzle(day, 1, part=1, format=format_)
+    adventofcode.get_puzzle(day, 1, part=1, format=format_)
+    assert len(puzzle_page) == 1  # Fetched once, whatever the format
+
+
+@pytest.mark.usefixtures("puzzle_page")
+def test_get_puzzle_unknown_format():
+    with pytest.raises(ValueError, match="format"):
+        adventofcode.get_puzzle(uuid.uuid4().int % 10**9, 1, part=1, format="pdf")
+
+
+@pytest.mark.usefixtures("puzzle_page")
+def test_print_p1(capsys: pytest.CaptureFixture[str]):
+    aoc = adventofcode.AoC(day=uuid.uuid4().int % 10**9, year=1)
+    aoc.print_p1()
+    out = capsys.readouterr().out
+    assert "The memory is corrupted" in out
+    assert "x mul" not in out  # The example isn't reflowed
+    assert aoc.get_puzzle(1, format="markdown").startswith("## --- Day 3")
 
 
 # --- session cookie -------------------------------------------------------------------------------------------------

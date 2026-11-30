@@ -133,7 +133,7 @@ You can benchmark your solutions with
 uv run adventofcode benchmark
 ```
 
-This will run each day's solution and parse the timing results from the output. The results will be printed to the console as well as added to your README.md.
+This runs every day's solution (including variants like `03-numpy.py`), shows the times in a live table in the console, saves the results to `benchmarks.json` and rebuilds the benchmark table in your README.md from them. Commit `benchmarks.json` along with your README.
 
 If you are in a hurry you can also benchmark a single day's solution with
 
@@ -141,45 +141,57 @@ If you are in a hurry you can also benchmark a single day's solution with
 uv run adventofcode benchmark 05.py
 ```
 
-Example console output:
+This only reruns day 5 and keeps the stored results for every other day. The console shows how much faster or slower each solution got since the last run.
+
+The README gets one row per day with its fastest solution. If you have more than one solution for a day (`06.py`, `06-numpy.py`, `06-alt.py`), the **Other versions** table compares them all to the fastest one.
+
+> **Upgrading from an older version?** The first time, run `uv run adventofcode benchmark` for the whole folder. It benchmarks every day and migrates your README table to the new format. Until then, benchmarking a single day asks you to run the full benchmark instead, so the rest of your table isn't lost.
 
 Example README:
 
 <!-- BENCHMARK_RESULTS_START -->
-| Day | Status | Part 1 Time | Part 2 Time | Total Time |
-|:---:|:------:|------------:|------------:|-----------:|
-| 01 | ✅ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 |
-| 02 | ✅ | 0.76ms 🟢 | 1.13ms 🟢 | 1.89ms 🟢 |
-| 03 | ✅ | 0.15ms 🟢 | 0.33ms 🟢 | 0.48ms 🟢 |
-| 04 | ✅ | 21.43ms 🟢 | 4.79ms 🟢 | 26.22ms 🟢 |
-| 05 | ✅ | 1.95ms 🟢 | 3.51ms 🟢 | 5.46ms 🟢 |
-| 06 | ✅ | 3.04ms 🟢 | 3.91s 🔴 | 3.91s 🔴 |
-| 07 | ✅ | 30.58ms 🟢 | 1.01s 🔴 | 1.04s 🔴 |
-| 08 | ✅ | 0.42ms 🟢 | 0.60ms 🟢 | 1.02ms 🟢 |
-| 09 | ✅ | 5.75ms 🟢 | 1.01s 🔴 | 1.02s 🔴 |
-| 10 | ✅ | 2.85ms 🟢 | 3.05ms 🟢 | 5.90ms 🟢 |
-| 11 | ✅ | 0.97ms 🟢 | 37.60ms 🟢 | 38.57ms 🟢 |
-| 12 | ✅ | 30.75ms 🟢 | 31.96ms 🟢 | 62.71ms 🟢 |
-| 13 | ✅ | 108.79ms 🟡 | 342.44ms 🟡 | 451.23ms 🟡 |
-| 14 | ✅ | 3.03ms 🟢 | 380.22ms 🟡 | 383.25ms 🟡 |
-| 15 | ✅ | 2.28ms 🟢 | 4.71ms 🟢 | 6.99ms 🟢 |
-| 16 | ✅ | 80.55ms 🟢 | 124.54ms 🟡 | 205.09ms 🟡 |
-| 17 | ✅ | 0.02ms 🟢 | 19.99ms 🟢 | 20.01ms 🟢 |
-| 18 | ✅ | 5.66ms 🟢 | 6.98s 🔴 | 6.99s 🔴 |
-| 19 | ✅ | 9.05ms 🟢 | 99.83ms 🟢 | 108.88ms 🟡 |
-| 20 | ✅ | 47.46s 🔴 | 4.28s 🔴 | 51.74s 🔴 |
-| 21 | ✅ | 0.22ms 🟢 | 0.25ms 🟢 | 0.47ms 🟢 |
-| 22 | ✅ | 603.65ms 🟡 | 1.87s 🔴 | 2.47s 🔴 |
-| 23 | ✅ | 223.80ms 🟡 | 222.87ms 🟡 | 446.67ms 🟡 |
-| 24 | ⚠️ | 0.94ms 🟢 | - | 0.94ms 🟢 |
-| 25 | ✅ | 6.02ms 🟢 | - | 6.02ms 🟢 |
-| **Total** | | 48.60s 🔴 | 20.34s 🔴 | 68.94s 🔴 |
+| Day | Stars | Part 1 | Part 2 | Total | Solution |
+|----:|:-----:|-------:|-------:|------:|:---------|
+| 01 | ⭐⭐ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 | [01.py](01.py) |
+| 02 | ⭐⭐ | 0.76ms 🟢 | 1.13ms 🟢 | 1.89ms 🟢 | [02.py](02.py) |
+| 03 | ⭐⭐ | 0.15ms 🟢 | 0.33ms 🟢 | 0.48ms 🟢 | [03.py](03.py) |
+| 04 | ⭐⭐ | 21.43ms 🟢 | 4.79ms 🟢 | 26.22ms 🟢 | [04.py](04.py) |
+| 05 | ⭐⭐ | 1.95ms 🟢 | 3.51ms 🟢 | 5.46ms 🟢 | [05.py](05.py) |
+| 06 | ⭐⭐ | 1.21ms 🟢 | 183.42ms 🟡 | 184.63ms 🟡 | [06-numpy.py](06-numpy.py) · 3 versions |
+| 07 | ⭐⭐ | 30.58ms 🟢 | 1.01s 🔴 | 1.04s 🔴 | [07.py](07.py) |
+| 08 | ⭐⭐ | 0.42ms 🟢 | 0.60ms 🟢 | 1.02ms 🟢 | [08.py](08.py) |
+| 09 | ⭐⭐ | 5.75ms 🟢 | 1.01s 🔴 | 1.02s 🔴 | [09.py](09.py) |
+| 10 | ⭐⭐ | 2.85ms 🟢 | 3.05ms 🟢 | 5.90ms 🟢 | [10.py](10.py) |
+| 11 | ⭐⭐ | 0.97ms 🟢 | 37.60ms 🟢 | 38.57ms 🟢 | [11.py](11.py) |
+| 12 | ⭐⭐ | 30.75ms 🟢 | 31.96ms 🟢 | 62.71ms 🟢 | [12.py](12.py) |
+| 13 | ⭐⭐ | 108.79ms 🟡 | 342.44ms 🟡 | 451.23ms 🟡 | [13.py](13.py) |
+| 14 | ⭐⭐ | 3.03ms 🟢 | 380.22ms 🟡 | 383.25ms 🟡 | [14.py](14.py) |
+| 15 | ⭐⭐ | 2.28ms 🟢 | 4.71ms 🟢 | 6.99ms 🟢 | [15.py](15.py) |
+| 16 | ⭐⭐ | 80.55ms 🟢 | 124.54ms 🟡 | 205.09ms 🟡 | [16.py](16.py) |
+| 17 | ⭐⭐ | 0.02ms 🟢 | 19.99ms 🟢 | 20.01ms 🟢 | [17.py](17.py) |
+| 18 | ⭐⭐ | 5.66ms 🟢 | 6.98s 🔴 | 6.99s 🔴 | [18.py](18.py) |
+| 19 | ⭐⭐ | 9.05ms 🟢 | 99.83ms 🟢 | 108.88ms 🟡 | [19.py](19.py) |
+| 20 | ⭐⭐ | 1.82s 🔴 | 210.00ms 🟡 | 2.03s 🔴 | [20-dijkstra.py](20-dijkstra.py) · 2 versions |
+| 21 | ⭐⭐ | 0.22ms 🟢 | 0.25ms 🟢 | 0.47ms 🟢 | [21.py](21.py) |
+| 22 | ⭐⭐ | 603.65ms 🟡 | 1.87s 🔴 | 2.47s 🔴 | [22.py](22.py) |
+| 23 | ⭐⭐ | 223.80ms 🟡 | 222.87ms 🟡 | 446.67ms 🟡 | [23.py](23.py) |
+| 24 | ⭐ | 0.94ms 🟢 | - | 0.94ms 🟢 | [24.py](24.py) |
+| 25 | ⭐ | 6.02ms 🟢 | - | 6.02ms 🟢 | [25.py](25.py) |
+| **Total** | **48** ⭐ | 2.96s 🔴 | 12.54s 🔴 | 15.50s 🔴 | |
 
-Legend:
- * 🟢 < 100ms
- * 🟡 100ms - 1s
- * 🔴 > 1s
- * ⚪ Not included in total
+**Other versions**
+
+| Day | Solution | Stars | Part 1 | Part 2 | Total | vs fastest |
+|----:|:---------|:-----:|-------:|-------:|------:|:-----------|
+| 06 | [06-numpy.py](06-numpy.py) | ⭐⭐ | 1.21ms | 183.42ms | 184.63ms | 🏆 fastest |
+| 06 | [06-alt.py](06-alt.py) | ⭐⭐ | 2.98ms | 943.10ms | 946.08ms | 5.1× slower |
+| 06 | [06.py](06.py) | ⭐⭐ | 3.04ms | 3.91s | 3.91s | 21× slower |
+| 20 | [20-dijkstra.py](20-dijkstra.py) | ⭐⭐ | 1.82s | 210.00ms | 2.03s | 🏆 fastest |
+| 20 | [20.py](20.py) | ⭐⭐ | 47.46s | 4.28s | 51.74s | 25× slower |
+
+Legend: 🟢 < 100ms · 🟡 100ms - 1s · 🔴 > 1s · ⭐ part solved · ✏️ no answer yet · 🕑 not unlocked yet · ❌ error · ⏰ timed out (> 5 min)
+
+Measured with Python 3.14.8 on macOS arm64, last run 2024-12-26.
 <!-- BENCHMARK_RESULTS_END -->
 
 ## Using AoC class

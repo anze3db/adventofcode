@@ -111,7 +111,7 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
 # Tests can use magic values, assertions, and relative imports
-"tests/**/*" = ["PLR2004", "S101", "TID252"]
+"tests/**/*" = ["PLR2004", "S101", "TID252", "RUF001"]
 # The release script is shared with django-tui, potatoq and flakytest-python: keep it in sync rather than lint-clean
 "scripts/release.py" = ["DTZ011", "EM101", "EM102", "FBT001", "FBT002", "PLR0917", "PLW2901", "S603", "T201"]
 "tests/test_release_script.py" = ["ARG001", "ARG005", "PLC0415", "S603", "S607"]

@@ -21,6 +21,10 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 - `print_p2()` says when part 2 isn't available yet instead of crashing, and doesn't cache that.
 - Requests to adventofcode.com send a `User-Agent` that identifies the tool, as Advent of Code asks automated tools to do.
 - Answers of `0` are submitted instead of skipped.
+- The benchmark README table is redesigned: one row per day with its fastest solution, stars instead of ✅/⚠️, and links to each solution file. Days with more than one solution get an **Other versions** table that compares each version to the fastest ("23× slower") instead of striking it through. The legend covers every status icon, and a line says which Python and platform the times were measured on.
+- Benchmark results are saved to `benchmarks.json`, and the README table is rebuilt from it on every run. Benchmarking a single day updates only that day. This fixes single-day benchmarks that couldn't find variant rows (like `03-alt.py`), broke the table's total row when there were variants, or added a slower variant's time to the totals. The console shows how much each solution sped up or slowed down since the last run, and prints the errors of failing days.
+- Upgrading: run `adventofcode benchmark` for the whole folder once to migrate an existing README table. Until then, benchmarking a single day asks you to do that instead of overwriting the table.
+- Benchmark times are no longer misread when the answer itself contains "ms".
 - Importing `adventofcode` no longer creates a `.cache` file in the current directory; it's opened the first time an input or answer is cached. Set `AOC_CACHE` to keep it somewhere else. A cache created by another Python version now gets a clear error instead of a `dbm.error` traceback.
 
 ## [26.1](https://github.com/anze3db/adventofcode/releases/tag/26.1) - 2026-10-15

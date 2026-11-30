@@ -1,13 +1,14 @@
 import datetime as dt
+import json
 import uuid
 from pathlib import Path
 
 import pytest
 
 import adventofcode
-from adventofcode import cli
+from adventofcode import benchmark, cli
 from adventofcode.__about__ import __version__
-from adventofcode.cli import split_day_name
+from adventofcode.benchmark import Result, split_day_name
 from adventofcode.utils import AOC_TZ, is_last_day, num_days, parse_day, unlock_time
 
 
@@ -304,27 +305,303 @@ def test_run_missing_file(tmp_path: Path):
     assert cli.run(tmp_path / "01.py") == 1
 
 
-# --- benchmark ------------------------------------------------------------------------------------------------------
+# --- benchmark: running --------------------------------------------------------------------------------------------
+
+
+def timing_script(part1: str = "0.50ms", part2: str = "1.50ms") -> str:
+    """A day script that reports timings like `adventofcode run --benchmark` does."""
+    return f'print("{part1} to return part1 result: 1")\nprint("{part2} to return part2 result: 2")\n'
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        ("0.50ms to return part1 result: 1\n1.50s to return part2 result: 2", (0.0005, 1.5)),
+        ("2s to return part1 result: 1", (2.0, 0.0)),
+        # Only the unit before "to return" counts, not an "ms" in the answer
+        ("1.50s to return part2 result: 5 items", (0.0, 1.5)),
+        ("no timings here", (0.0, 0.0)),
+    ],
+)
+def test_parse_timing_output(output: str, expected: tuple[float, float]):
+    assert benchmark.parse_timing_output(output) == pytest.approx(expected)
 
 
 def test_run_day_in_subdirectory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     """`adventofcode benchmark ./2024` runs each day in its own directory."""
     (tmp_path / "2024").mkdir()
-    (tmp_path / "2024" / "01.py").write_text(
-        'print("0.50ms to return part1 result: 1")\nprint("1.50ms to return part2 result: 2")\n'
-    )
+    (tmp_path / "2024" / "01-numpy.py").write_text(timing_script())
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(cli, "AOC_YEAR", 2024)
 
-    result = cli.run_day(Path("2024/01.py"))
+    result = benchmark.run_day(Path("2024/01-numpy.py"), 2024)
 
     assert result.error is None
-    assert result.status == "✅"
-    assert result.part1_time == pytest.approx(0.0005)
-    assert result.part2_time == pytest.approx(0.0015)
+    assert (result.file, result.day, result.variant, result.status) == ("01-numpy.py", 1, "numpy", "ok")
+    assert result.part1 == pytest.approx(0.0005)
+    assert result.part2 == pytest.approx(0.0015)
+    assert result.python
+    assert result.measured
 
 
-def test_run_day_not_unlocked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_run_day_not_unlocked(tmp_path: Path):
     (tmp_path / "01.py").write_text("")
-    monkeypatch.setattr(cli, "AOC_YEAR", 2999)
-    assert cli.run_day(tmp_path / "01.py").status == "🕑"
+    assert benchmark.run_day(tmp_path / "01.py", 2999).status == "locked"
+
+
+def test_run_day_error(tmp_path: Path):
+    (tmp_path / "01.py").write_text("raise SystemExit('part 1 is broken')")
+    result = benchmark.run_day(tmp_path / "01.py", 2024)
+    assert result.status == "error"
+    assert result.error == "part 1 is broken"
+
+
+# --- benchmark: ranking and stars -----------------------------------------------------------------------------------
+
+
+def ok(file: str, part1: float, part2: float = 0.0, **kwargs) -> Result:
+    day, variant = split_day_name(Path(file).stem)
+    return Result(file=file, day=int(day), variant=variant, part1=part1, part2=part2, **kwargs)
+
+
+def test_fastest_solution_first():
+    plain = ok("03.py", 0.02, 1.2)
+    numpy = ok("03-numpy.py", 0.004, 0.0098)
+    part1_only = ok("03-fast.py", 0.001)
+    assert benchmark.group_by_day([plain, part1_only, numpy]) == {3: [numpy, plain, part1_only]}
+
+
+def test_plain_file_wins_a_tie():
+    plain = ok("05.py", 0.0)
+    variant = ok("05-alt.py", 0.0)
+    assert benchmark.group_by_day([variant, plain])[5][0] is plain
+
+
+@pytest.mark.parametrize(
+    ("year", "complete_days", "last_day_stars"),
+    [
+        (2025, range(1, 12), 2),  # every other day has two stars: the last day's second star is free
+        (2025, range(1, 11), 1),  # day 11 is missing
+        (2024, range(1, 25), 2),
+    ],
+)
+def test_last_day_star(year: int, complete_days: range, last_day_stars: int):
+    last = num_days(year)
+    best = {day: ok(f"{day:02d}.py", 0.1, 0.1) for day in complete_days}
+    best[last] = ok(f"{last:02d}.py", 0.1)
+    assert benchmark.day_stars(best, year)[last] == last_day_stars
+
+
+@pytest.mark.parametrize(
+    ("result", "expected"),
+    [
+        (ok("03-numpy.py", 0.004, 0.0098), "🏆 fastest"),
+        (ok("03-alt.py", 0.0092, 0.31), "23× slower"),
+        (ok("03-v2.py", 0.008, 0.011), "1.4× slower"),
+        (ok("03-v3.py", 0.0041, 0.0099), "≈ same"),
+        (ok("03-v4.py", 0.001), "-"),
+        (Result(file="03-v5.py", day=3, status="error"), "-"),
+    ],
+)
+def test_vs_fastest(result: Result, expected: str):
+    fastest = ok("03-numpy.py", 0.004, 0.0098)
+    assert benchmark.vs_fastest(fastest if expected == "🏆 fastest" else result, fastest) == expected
+
+
+# --- benchmark: README ----------------------------------------------------------------------------------------------
+
+MEASURED = {"measured": "2026-12-05", "python": "3.14.8", "platform": "macOS arm64"}
+
+
+def test_render_markdown():
+    results = [
+        ok("01.py", 0.00028, 0.00041, **MEASURED),
+        ok("02.py", 0.00076, **MEASURED),
+        Result(file="03.py", day=3, status="error", error="boom", **MEASURED),
+        Result(file="04.py", day=4, status="locked"),
+    ]
+    assert benchmark.render_markdown(results, 2026) == "\n".join(
+        [
+            "| Day | Stars | Part 1 | Part 2 | Total | Solution |",
+            "|----:|:-----:|-------:|-------:|------:|:---------|",
+            "| 01 | ⭐⭐ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 | [01.py](01.py) |",
+            "| 02 | ⭐ | 0.76ms 🟢 | - | 0.76ms 🟢 | [02.py](02.py) |",
+            "| 03 | ❌ | - | - | - | [03.py](03.py) |",
+            "| 04 | 🕑 | - | - | - | [04.py](04.py) |",
+            "| **Total** | **3** ⭐ | 1.04ms 🟢 | 0.41ms 🟢 | 1.45ms 🟢 | |",
+            "",
+            benchmark.LEGEND,
+            "",
+            "Measured with Python 3.14.8 on macOS arm64, last run 2026-12-05.",
+        ]
+    )
+
+
+def test_render_markdown_with_versions():
+    results = [
+        ok("03.py", 0.02143, 1.2, **MEASURED),
+        ok("03-alt.py", 0.0092, 0.31, **MEASURED),
+        ok("03-numpy.py", 0.0041, 0.0098, **{**MEASURED, "python": "3.13.1"}),
+        ok("04.py", 2.5, 0.2, **MEASURED),
+    ]
+    markdown = benchmark.render_markdown(results, 2026)
+    lines = markdown.splitlines()
+
+    # The main table has one row per day and only counts the fastest version
+    assert "| 03 | ⭐⭐ | 4.10ms 🟢 | 9.80ms 🟢 | 13.90ms 🟢 | [03-numpy.py](03-numpy.py) · 3 versions |" in lines
+    assert "| 04 | ⭐⭐ | 2.50s 🔴 | 200.00ms 🟡 | 2.70s 🔴 | [04.py](04.py) |" in lines
+    assert "| **Total** | **4** ⭐ | 2.50s 🔴 | 209.80ms 🟡 | 2.71s 🔴 | |" in lines
+    # Every version of a day with more than one, fastest first, compared to the fastest
+    versions = lines[lines.index("**Other versions**") + 4 :][:3]
+    assert versions == [
+        "| 03 | [03-numpy.py](03-numpy.py) | ⭐⭐ | 4.10ms | 9.80ms | 13.90ms | 🏆 fastest |",
+        "| 03 | [03-alt.py](03-alt.py) | ⭐⭐ | 9.20ms | 310.00ms | 319.20ms | 23× slower |",
+        "| 03 | [03.py](03.py) | ⭐⭐ | 21.43ms | 1.20s | 1.22s | 88× slower |",
+    ]
+    assert "~~" not in markdown
+    assert lines[-1] == "Measured with Python 3.13.1, 3.14.8 on macOS arm64, last run 2026-12-05."
+
+
+def test_markdown_link_is_url_quoted():
+    assert benchmark.markdown_link("03 fast.py") == "[03 fast.py](03%20fast.py)"
+
+
+def test_results_round_trip(tmp_path: Path):
+    path = tmp_path / "benchmarks.json"
+    results = {r.file: r for r in [ok("02.py", 0.1234567891, 2.0, **MEASURED), Result(file="01.py", day=1)]}
+
+    benchmark.save_results(path, results, 2026)
+    loaded = benchmark.load_results(path)
+
+    assert loaded == {**results, "02.py": ok("02.py", 0.123457, 2.0, **MEASURED)}
+    assert [r["file"] for r in json.loads(path.read_text())["results"]] == ["01.py", "02.py"]
+
+
+def test_load_results_missing_and_broken(tmp_path: Path):
+    path = tmp_path / "benchmarks.json"
+    assert benchmark.load_results(path) is None
+    path.write_text("{not json")
+    with pytest.raises(benchmark.BenchmarkError, match=r"benchmarks\.json"):
+        benchmark.load_results(path)
+
+
+def test_update_readme_keeps_the_rest(tmp_path: Path):
+    readme = tmp_path / "README.md"
+    readme.write_text(f"# My solutions\n\n{benchmark.MARKER_START}\nold\n{benchmark.MARKER_END}\n\nThanks!\n")
+    benchmark.update_readme(readme, "new \\1 table", 2026)
+    content = readme.read_text()
+    assert content == f"# My solutions\n\n{benchmark.MARKER_START}\nnew \\1 table\n{benchmark.MARKER_END}\n\nThanks!\n"
+
+
+# --- benchmark: command ---------------------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def year_dir(tmp_path: Path) -> Path:
+    (tmp_path / "01.py").write_text(timing_script("0.50ms", "1.50ms"))
+    (tmp_path / "02.py").write_text(timing_script("3.00ms", "4.00ms"))
+    (tmp_path / "02-alt.py").write_text(timing_script("1.00ms", "1.00ms"))
+    (tmp_path / "main.py").write_text("raise SystemExit('not a day')")
+    return tmp_path
+
+
+def stored(directory: Path) -> dict[str, Result]:
+    results = benchmark.load_results(directory / benchmark.RESULTS_FILE)
+    assert results is not None
+    return results
+
+
+def test_benchmark_folder(year_dir: Path):
+    assert benchmark.run_benchmark(year_dir, 2024) == 0
+
+    assert sorted(stored(year_dir)) == ["01.py", "02-alt.py", "02.py"]
+    readme = (year_dir / "README.md").read_text()
+    assert readme.startswith("# Advent of Code 2024 🎄")
+    assert "[02-alt.py](02-alt.py) · 2 versions" in readme
+    assert "**Other versions**" in readme
+
+
+def test_benchmark_single_day_keeps_other_days(year_dir: Path):
+    benchmark.run_benchmark(year_dir, 2024)
+    (year_dir / "01.py").write_text(timing_script("0.10ms", "0.20ms"))
+    (year_dir / "02-alt.py").unlink()  # only a full run notices files that are gone
+
+    assert benchmark.run_benchmark(year_dir / "01.py", 2024) == 0
+
+    results = stored(year_dir)
+    assert sorted(results) == ["01.py", "02-alt.py", "02.py"]
+    assert results["01.py"].part1 == pytest.approx(0.0001)
+    assert "| 01 | ⭐⭐ | 0.10ms 🟢 | 0.20ms 🟢 | 0.30ms 🟢 | [01.py](01.py) |" in (year_dir / "README.md").read_text()
+
+
+def test_benchmark_folder_drops_deleted_files(year_dir: Path):
+    benchmark.run_benchmark(year_dir, 2024)
+    (year_dir / "02-alt.py").unlink()
+
+    benchmark.run_benchmark(year_dir, 2024)
+
+    assert sorted(stored(year_dir)) == ["01.py", "02.py"]
+    assert "Other versions" not in (year_dir / "README.md").read_text()
+
+
+def test_benchmark_single_day_in_a_new_folder(year_dir: Path):
+    assert benchmark.run_benchmark(year_dir / "02.py", 2024) == 0
+    assert sorted(stored(year_dir)) == ["02.py"]
+
+
+# The tables older versions of adventofcode wrote, before results were kept in benchmarks.json
+LEGACY_TABLES = {
+    "25.1": """\
+| Day | Status | Part 1 Time | Part 2 Time | Total Time |
+|:---:|:------:|------------:|------------:|-----------:|
+| 01 | ✅ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 |
+| 02-alt | ✅ | 0.76ms 🟢 | 1.13ms 🟢 | 1.89ms 🟢 |
+| **Total** | | 1.04ms 🟢 | 1.54ms 🟢 | 2.58ms 🟢 |""",
+    "25.2": """\
+| Day | Status | Part 1 Time | Part 2 Time | Total Time |
+|----:|:------:|------------:|------------:|-----------:|
+| 01 | ✅ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 |
+| ~~02~~ | ✅ | 0.76ms ⚪ | 1.13ms ⚪ | 1.89ms ⚪ |
+| **Total** | | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 |""",
+    "25.12": """\
+| Day | Variant | Status | Part 1 Time | Part 2 Time | Total Time |
+|----:|:--------|:------:|------------:|------------:|-----------:|
+| 01 | | ✅ | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 |
+| ~~02~~ | ~~alt~~ | ✅ | 0.76ms ⚪ | 1.13ms ⚪ | 1.89ms ⚪ |
+| **Total** | | | 0.28ms 🟢 | 0.41ms 🟢 | 0.69ms 🟢 |
+
+Legend:
+ * 🟢 < 100ms
+ * ⚪ Not included in total""",
+}
+
+
+@pytest.fixture(params=sorted(LEGACY_TABLES))
+def legacy_readme(year_dir: Path, request: pytest.FixtureRequest) -> Path:
+    readme = year_dir / "README.md"
+    table = LEGACY_TABLES[request.param]
+    readme.write_text(
+        f"# My AoC 2024\n\n{benchmark.MARKER_START}\n{table}\n{benchmark.MARKER_END}\n\nNotes stay here.\n"
+    )
+    return readme
+
+
+def test_single_day_asks_for_a_full_run_to_migrate(legacy_readme: Path):
+    before = legacy_readme.read_text()
+
+    assert benchmark.run_benchmark(legacy_readme.parent / "01.py", 2024) == 1
+
+    assert legacy_readme.read_text() == before
+    assert not (legacy_readme.parent / benchmark.RESULTS_FILE).exists()
+
+
+def test_full_run_migrates_the_readme(legacy_readme: Path):
+    assert benchmark.run_benchmark(legacy_readme.parent, 2024) == 0
+
+    readme = legacy_readme.read_text()
+    assert readme.startswith("# My AoC 2024\n")
+    assert readme.endswith("Notes stay here.\n")
+    assert "| Day | Stars | Part 1 | Part 2 | Total | Solution |" in readme
+    assert "Total Time" not in readme
+    assert "⚪" not in readme
+    # From now on single days can be benchmarked
+    assert benchmark.run_benchmark(legacy_readme.parent / "01.py", 2024) == 0

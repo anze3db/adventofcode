@@ -8,6 +8,7 @@
 ### Your framework for solving [Advent Of Code](https://adventofcode.com) puzzles 🧩 and benchmarking solutions 🚀
 
 * Project scaffolding with `uv run adventofcode init`.
+* Set up your session cookie once, for every year, with `uv run adventofcode login`.
 * Assert and submit your solutions with `uv run adventofcode run`.
 * Benchmark all your solutions with `uv run adventofcode benchmark`.
 * No copy-pasting puzzle inputs or loading inputs from files.
@@ -36,7 +37,9 @@ uv add adventofcode
 uv run adventofcode init
 ```
 
-This will generate the scripts for each day (12 puzzles since 2025, 25 before that), a `.env` file with the year, and add `.env` and the cached puzzle inputs (`.cache*`) to `.gitignore`:
+If you haven't set up your session cookie yet, `init` asks you to log in (see [Session cookie](#session-cookie)), or you can run `uv run adventofcode login` yourself.
+
+`init` generates the scripts for each day (12 puzzles since 2025, 25 before that), a `.env` file with the year, and adds `.env` and the cached puzzle inputs (`.cache*`) to `.gitignore`:
 
 ```bash
 .

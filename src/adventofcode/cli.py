@@ -1,5 +1,4 @@
 import argparse
-import datetime as dt
 import importlib.util
 import os
 import re
@@ -15,15 +14,26 @@ from rich.console import Console
 from rich.live import Live
 from rich.table import Table
 
-from adventofcode import AoC
-from adventofcode.utils import PART_1_RETURN_STR, PART_2_RETURN_STR, format_time
+from adventofcode import SOLVED_STATUSES, AoC, AoCError
+from adventofcode.utils import (
+    PART_1_RETURN_STR,
+    PART_2_RETURN_STR,
+    default_year,
+    format_time,
+    is_last_day,
+    now,
+    num_days,
+    parse_day,
+    unlock_time,
+)
 
 load_dotenv(Path(".env").absolute().as_posix())
 
-est = dt.timezone(dt.timedelta(hours=-5))
-today_est = dt.datetime.now(tz=est).date()
+AOC_YEAR = int(os.getenv("AOC_YEAR", str(default_year())))
 
-AOC_YEAR = int(os.getenv("AOC_YEAR", str(today_est.year)))
+# Puzzle inputs are cached in `.cache` (or `.cache.db`, `.cache.dat`, ... depending on the Python's dbm backend).
+# Advent of Code asks that inputs aren't shared, so keep them and the session cookie out of git.
+GITIGNORE_ENTRIES = (".cache*", ".env")
 
 console = Console(log_path=False)
 TEMPLATE = dedent('''\
@@ -52,13 +62,13 @@ TEMPLATE = dedent('''\
     ''')
 
 
-def init_templates(year: int, output_dir: Path, num_days: int) -> None:
+def init_templates(year: int, output_dir: Path, days: int) -> None:
     """Generate template files for the specified year."""
     output_dir.mkdir(parents=True, exist_ok=True)
 
     console.log(f"Generating templates for Advent of Code {year}")
 
-    for day in range(1, num_days + 1):
+    for day in range(1, days + 1):
         filename = f"{day:02d}.py"
         filepath = output_dir / filename
 
@@ -69,33 +79,33 @@ def init_templates(year: int, output_dir: Path, num_days: int) -> None:
         filepath.write_text(TEMPLATE.format(day=day, year=year), encoding="utf-8")
         console.log(f"Created {filename}")
 
-    gitignore_path = output_dir / ".gitignore"
-    if gitignore_path.exists():
-        gitignore_content = gitignore_path.read_text()
-        if ".cache" not in gitignore_content:
-            with gitignore_path.open("a") as f:
-                if not gitignore_content.endswith("\n"):
-                    f.write("\n")
-                f.write(".cache\n")
-            console.log("Added .cache to .gitignore")
-        if ".env" not in gitignore_content:
-            with gitignore_path.open("a") as f:
-                if not gitignore_content.endswith("\n"):
-                    f.write("\n")
-                f.write(".env\n")
-            console.log("Added .env to .gitignore")
+    update_gitignore(output_dir / ".gitignore")
 
     env_path = output_dir / ".env"
     if not env_path.exists():
         env_path.write_text(
             "# Set your Advent of Code session cookie below\n"
-            "# You can find it in your browser's developer tools after logging in to adventofcode.com.  \n"
+            "# You can find it in your browser's developer tools after logging in to adventofcode.com.\n"
             "# The name of the cookie is `session`.\n"
             'AOC_SESSION=""\n'
             f"AOC_YEAR={year}\n",
             encoding="utf-8",
         )
         console.log("Created .env file (remember to set your AOC_SESSION)")
+
+
+def update_gitignore(gitignore_path: Path) -> None:
+    """Make sure cached puzzle inputs and the .env file with the session cookie are ignored by git."""
+    content = gitignore_path.read_text(encoding="utf-8") if gitignore_path.exists() else ""
+    existing = {line.strip() for line in content.splitlines()}
+    missing = [entry for entry in GITIGNORE_ENTRIES if entry not in existing]
+    if not missing:
+        return
+    if content and not content.endswith("\n"):
+        content += "\n"
+    content += "".join(f"{entry}\n" for entry in missing)
+    gitignore_path.write_text(content, encoding="utf-8")
+    console.log(f"Added {', '.join(missing)} to {gitignore_path.name}")
 
 
 def parse_timing_output(output: str) -> tuple[float, float]:
@@ -179,18 +189,22 @@ def split_day_name(day_name: str) -> tuple[str, str]:
 
 
 def run_day(filepath: Path) -> DayResult:
-    match = re.match(r"(\d\d)", filepath.stem)
-    day_num = int(match.group(1)) if match else 0
+    day_num = parse_day(filepath.stem)
     day_num_str, variant = split_day_name(filepath.stem)
-    if dt.date(AOC_YEAR, 12, day_num) > today_est:
-        return DayResult(day=filepath.stem, day_num=day_num_str, variant=variant, status="🕑")
-
     result = DayResult(day=filepath.stem, day_num=day_num_str, variant=variant)
+    if day_num is None or not 1 <= day_num <= num_days(AOC_YEAR):
+        result.error = f"Could not determine the day from {filepath.name}"
+        result.status = "❌"
+        return result
+    if unlock_time(AOC_YEAR, day_num) > now():
+        result.status = "🕑"
+        return result
 
-    if "adventofcode run" in filepath.read_text():
-        command = ["adventofcode", "run", str(filepath), "--benchmark"]
+    # The script runs in its own directory, so refer to it by name rather than by a path relative to ours.
+    if "adventofcode run" in filepath.read_text(encoding="utf-8"):
+        command = [sys.executable, "-m", "adventofcode.cli", "run", filepath.name, "--benchmark"]
     else:
-        command = [sys.executable, str(filepath)]
+        command = [sys.executable, filepath.name]
     try:
         proc = subprocess.run(  # noqa: S603
             command,
@@ -224,12 +238,7 @@ def run_day(filepath: Path) -> DayResult:
     if part1_time > 0.0 and part2_time > 0.0:
         result.status = "✅"
     elif part1_time > 0.0 or part2_time > 0.0:
-        if AOC_YEAR < 2025 and day_num == 25:
-            result.status = "✅"
-        elif AOC_YEAR >= 2025 and day_num == 12:
-            result.status = "✅"
-        else:
-            result.status = "⚠️"
+        result.status = "✅" if is_last_day(AOC_YEAR, day_num) else "⚠️"
     else:
         result.status = "✏️"
 
@@ -495,12 +504,6 @@ def build_console_table(
     return table
 
 
-def get_day_number(day_name: str) -> str:
-    """Extract the day number from a filename like '01.py' or '01-alternative.py'."""
-    match = re.match(r"(\d\d)", day_name)
-    return match.group(1) if match else day_name
-
-
 def select_best_per_day(results: list[DayResult]) -> tuple[list[DayResult], float, float, float]:
     """Mark the best (fastest) solution for each day as in_total, others as not.
 
@@ -508,7 +511,7 @@ def select_best_per_day(results: list[DayResult]) -> tuple[list[DayResult], floa
     """
     day_groups: dict[str, list[DayResult]] = {}
     for r in results:
-        day_num = get_day_number(r.day)
+        day_num = r.day_num
         if day_num not in day_groups:
             day_groups[day_num] = []
         day_groups[day_num].append(r)
@@ -594,26 +597,31 @@ def benchmark(path: Path) -> None:
     update_readme(readme_path, results_table, path)
 
 
-def run(filepath: Path, benchmark: bool = False) -> None:  # noqa: FBT001, FBT002
-    # Import the python module on path
+def run(filepath: Path, benchmark: bool = False) -> int:  # noqa: FBT001, FBT002
+    """Assert, solve and submit both parts of a day. Returns the process exit code."""
     if not filepath.exists():
         console.log(f"[red]File {filepath} does not exist[/red]")
-        return
+        return 1
+
+    # Files are named like 01.py, 02-alternative.py, numpy03.py, etc.
+    day = parse_day(filepath.stem)
+    if day is None:
+        console.log(f"[red]Could not determine the day from {filepath.name}. Name it like 01.py or 01-alt.py[/red]")
+        return 1
+
+    if (unlocks := unlock_time(AOC_YEAR, day)) > now():
+        wait = str(unlocks - now()).split(".")[0]
+        console.log(f"[yellow]Day {day} of {AOC_YEAR} unlocks in {wait}[/yellow]")
+        return 1
 
     console.log(f"[bold]Running {filepath}[/bold]\n")
     spec = importlib.util.spec_from_file_location(filepath.stem, filepath)
     if not spec or not spec.loader:
         console.log(f"[red]Could not load module from {filepath}[/red]")
-        return
+        return 1
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
 
-    # Match the first two digits and use them as the day number
-    # Assuming the files are named like 01.py, 02-alternative.py, 02-alternative2.py, etc.
-    match = re.match(r"(\d\d)", filepath.stem)
-    if not match:
-        return
-    day = int(match.group(1))
     aoc = AoC(
         part_1=module.part1,
         part_2=module.part2,
@@ -626,23 +634,25 @@ def run(filepath: Path, benchmark: bool = False) -> None:  # noqa: FBT001, FBT00
     else:
         console.log("[yellow]No part 1 assertions found[/yellow]\n")
 
-    if benchmark:
-        aoc.submit_p1_benchmark()
-    else:
-        aoc.submit_p1()
-    if (AOC_YEAR < 2025 and day == 25) or (AOC_YEAR >= 2025 and day == 12):
-        console.log("[green]No part 2 for Day 25 ⭐[/green]\n")
-        return
+    status = aoc.submit_p1_benchmark() if benchmark else aoc.submit_p1()
+    if is_last_day(AOC_YEAR, day):
+        console.log(f"[green]Day {day} is the last day, there is no part 2 ⭐[/green]\n")
+        return 0
+    if status == "too_recent":
+        console.log("[yellow]Wait a bit before submitting again, then rerun to continue with part 2[/yellow]")
+        return 1
+    if status not in SOLVED_STATUSES and status != "unknown":
+        # Submitting part 2 before part 1 is solved would only get (and cache) a "wrong level" response.
+        console.log("[yellow]Solve part 1 before moving on to part 2[/yellow]")
+        return 0
     if hasattr(module, "part2_asserts"):
         for test_input, expected in module.part2_asserts:
             aoc.assert_p2(test_input, expected)
     else:
         console.log("[yellow]No part 2 assertions found[/yellow]\n")
 
-    if benchmark:
-        aoc.submit_p2_benchmark()
-    else:
-        aoc.submit_p2()
+    status = aoc.submit_p2_benchmark() if benchmark else aoc.submit_p2()
+    return 1 if status == "too_recent" else 0
 
 
 def main() -> None:
@@ -745,11 +755,15 @@ def main() -> None:
 
     match args.command:
         case "init":
-            init_templates(args.year, args.directory, 12 if args.year >= 2025 else 25)
+            init_templates(args.year, args.directory, num_days(args.year))
         case "benchmark":
             benchmark(args.path)
         case "run":
-            run(args.filepath, benchmark=args.benchmark)
+            try:
+                sys.exit(run(args.filepath, benchmark=args.benchmark))
+            except AoCError as e:
+                console.log(f"[red]{e}[/red]")
+                sys.exit(1)
         case _:
             parser.print_help()
 

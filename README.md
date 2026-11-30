@@ -36,7 +36,7 @@ uv add adventofcode
 uv run adventofcode init
 ```
 
-This will generate the scripts for each day:
+This will generate the scripts for each day (12 puzzles since 2025, 25 before that), a `.env` file for your session cookie, and add `.env` and the cached puzzle inputs (`.cache*`) to `.gitignore`:
 
 ```bash
 .
@@ -63,7 +63,7 @@ This will generate the scripts for each day:
 All the generated Python files look like this:
 
 ```python
-"""🎄 Solution for Day 1 of Advent of Code 2025 🎄
+"""🎄 Solution for Day 1 of Advent of Code 2026 🎄
 
 Usage:
 
@@ -98,7 +98,7 @@ Then  add the [adventofcode.com](https://adventofcode.com) session cookie value 
 # You can find it in your browser's developer tools after logging in to adventofcode.com.
 # The name of the cookie is `session`.
 AOC_SESSION="YOUR_SESSION_COOKIE_HERE"
-AOC_YEAR=2025
+AOC_YEAR=2026
 
 ```
 
@@ -121,7 +121,9 @@ This will:
 * Run your day 1, `part1` function with the inputs provided in the `part1_asserts` iterable and compare them with the expected values. If the function's return value doesn't match the expected answer, the command will stop. *Hint*: Each puzzle usually contains example input and an expected answer—these make for great asserts!
 * If all the `part1_asserts` pass, `part1` will be called with your puzzle input fetched from adventofcode.com using your session cookie.
 * If `part1` returns a non-None value for your puzzle input, that value will be submitted to adventofcode.com as your part 1 answer using your session cookie. All answer submissions are cached, so each unique answer will only be submitted once.
-* If your answer was correct the same process repeats for `part2`.
+* If your answer was correct (or part 1 was already solved), the same process repeats for `part2`. Part 2 is never submitted while part 1 is still unsolved.
+* If adventofcode.com asks you to wait before submitting again, nothing is cached: rerun the command once the wait is over.
+* Running a day before its puzzle unlocks (midnight EST) tells you how long you have left to wait.
 
 ## Benchmark all your solutions
 
@@ -177,6 +179,7 @@ Legend:
  * 🟢 < 100ms
  * 🟡 100ms - 1s
  * 🔴 > 1s
+ * ⚪ Not included in total
 <!-- BENCHMARK_RESULTS_END -->
 
 ## Using AoC class
@@ -186,13 +189,13 @@ Alternatively, you can build your own workflow using the lower level AoC class
 ```python
 from adventofcode import AoC
 
-aoc = AoC()  # defaults to current year and parses the day from the filename (e.g. 01.py will be day 1)
+aoc = AoC()  # defaults to AOC_YEAR (or the current year) and parses the day from the filename (e.g. 01.py is day 1)
 
 aoc.print_p1()  # prints the first part of the puzzle
 inp = aoc.get_input()  # returns the input as a string
 # solve the puzzle here
 ...
-aoc.submit_p1("part 1 answer")  # submits the answer to the first part of the puzzle
+aoc.submit_p1("part 1 answer")  # submits the answer, returns "correct", "incorrect", "too_recent", ...
 aoc.print_p2()  # prints the second part of the puzzle
 # solve the puzzle here
 ...

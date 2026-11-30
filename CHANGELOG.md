@@ -11,6 +11,18 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 
 ## Unreleased
 
+- Part 2 is only submitted once part 1 is solved. Before, a part 2 answer submitted too early got a "wrong level" response that was cached forever, so that answer could never be submitted again.
+- "You gave an answer too recently" responses are no longer cached, so the answer is submitted again on the next run.
+- `adventofcode init` adds `.cache*` to `.gitignore` (and creates `.gitignore` if it's missing). `.cache` didn't match the `.cache.db` input cache that Python 3.11 and 3.12 create on macOS, so puzzle inputs could end up in git.
+- `adventofcode benchmark ./2024` works again: the day scripts were run with a path relative to the wrong directory.
+- `adventofcode run` tells you how long until a puzzle unlocks instead of failing with an error from adventofcode.com, and exits with a non-zero code when something goes wrong.
+- `AoC()` can be created without `part_1`/`part_2` functions, and `submit_p1(answer)`/`submit_p2(answer)` submit the answer you pass in, as the README describes. Both return the outcome (`"correct"`, `"incorrect"`, `"too_recent"`, ...).
+- File names with a variant suffix like `03-v2.py` are no longer treated as day 32.
+- `print_p2()` says when part 2 isn't available yet instead of crashing, and doesn't cache that.
+- Requests to adventofcode.com send a `User-Agent` that identifies the tool, as Advent of Code asks automated tools to do.
+- Answers of `0` are submitted instead of skipped.
+- Importing `adventofcode` no longer creates a `.cache` file in the current directory; it's opened the first time an input or answer is cached. Set `AOC_CACHE` to keep it somewhere else. A cache created by another Python version now gets a clear error instead of a `dbm.error` traceback.
+
 ## [26.1](https://github.com/anze3db/adventofcode/releases/tag/26.1) - 2026-10-15
 
 ### Highlights

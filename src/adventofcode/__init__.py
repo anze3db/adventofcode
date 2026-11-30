@@ -1,13 +1,14 @@
-import datetime as dt
+import dbm
+import functools
 import os
-import re
+import shelve
 import sys
 import time
 from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from timeit import Timer
-from typing import Any
+from typing import Any, Literal
 
 import percache
 import requests
@@ -15,25 +16,75 @@ from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from rich.console import Console
 
-from adventofcode.utils import PART_1_RETURN_STR, PART_2_RETURN_STR, format_time
+from adventofcode.__about__ import __version__
+from adventofcode.utils import PART_1_RETURN_STR, PART_2_RETURN_STR, default_year, format_time, parse_day
 
 load_dotenv(Path(".env").absolute().as_posix())
-cache = percache.Cache(".cache", livesync=True)
 console = Console(log_path=False)
 
 AOC_URL = "https://adventofcode.com"
-
+# Advent of Code asks automated tools to identify themselves in the User-Agent header.
+HEADERS = {"User-Agent": f"adventofcode/{__version__} (+https://github.com/anze3db/adventofcode)"}
 
 AOC_SESSION = os.getenv("AOC_SESSION")
-est = dt.timezone(dt.timedelta(hours=-5))
-today_est = dt.datetime.now(tz=est).date()
-
-AOC_YEAR = int(os.getenv("AOC_YEAR", str(today_est.year)))
+AOC_YEAR = int(os.getenv("AOC_YEAR", str(default_year())))
 
 AOC_NOT_SET_MSG = (
     "Set AOC_SESSION to your `session` cookie on adventofcode.com. You can add it to your .env file or "
     "export it in your shell (export AOC_SESSION='your session cookie')"
 )
+
+SubmitStatus = Literal["correct", "incorrect", "already_solved", "too_recent", "skipped", "unknown"]
+# Answers that count as "this part is done": the next part can be submitted.
+SOLVED_STATUSES = frozenset({"correct", "already_solved"})
+
+
+class AoCError(Exception):
+    """Something went wrong talking to adventofcode.com."""
+
+
+class PuzzleNotAvailableError(AoCError):
+    """The requested puzzle part isn't unlocked yet."""
+
+
+class AnswerTooRecentError(AoCError):
+    """adventofcode.com asked us to wait before submitting another answer.
+
+    Raised from the cached `submit` so the response is never cached and the answer can be retried.
+    """
+
+
+_cache: percache.Cache | None = None
+
+
+def _open_cache() -> percache.Cache:
+    """Open the cache of puzzle inputs and submitted answers the first time it's needed, not on import."""
+    global _cache  # noqa: PLW0603
+    if _cache is None:
+        path = os.getenv("AOC_CACHE", ".cache")
+        try:
+            # Open the shelf here so a failure doesn't leave a half-built percache.Cache behind
+            # (its __del__ prints a traceback).
+            shelf = shelve.open(path, protocol=-1)  # noqa: S301
+        except dbm.error as e:
+            msg = (
+                f"Could not open the cache at {path!r} ({e}). It was probably created by another Python version: "
+                "run with that version again, or delete the cache (answers you already submitted will be "
+                "submitted again)."
+            )
+            raise AoCError(msg) from e
+        _cache = percache.Cache(shelf, livesync=True)
+    return _cache
+
+
+def cache(func):
+    """Cache the result of `func` in the `.cache` file (`AOC_CACHE`) so it survives between runs."""
+
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        return _open_cache()(func)(*args, **kwargs)
+
+    return wrapper
 
 
 class PerfResult:
@@ -58,16 +109,17 @@ def print_perf(typ=""):
 class AoC:
     def __init__(
         self,
-        part_1: Callable[[str], str | int | None],
-        part_2: Callable[[str], str | int | None],
+        part_1: Callable[[str], str | int | None] | None = None,
+        part_2: Callable[[str], str | int | None] | None = None,
         *,
         day: int | None = None,
         year: int | None = None,
     ):
         if day is None:
-            current_filename = Path(sys.argv[0]).stem
-            current_filename_numbers = re.sub(r"[^0-9.]", "", current_filename)
-            day = int(current_filename_numbers)
+            day = parse_day(Path(sys.argv[0]).stem)
+            if day is None:
+                msg = f"Could not determine the day from {sys.argv[0]!r}. Pass day= explicitly."
+                raise ValueError(msg)
         if year is None:
             year = AOC_YEAR
 
@@ -78,117 +130,176 @@ class AoC:
         self.part_2 = part_2
 
     def print_p1(self):
-        console.log(get_puzzle(self.day, self.year, part=1))
+        self._print_puzzle(part=1)
 
     def print_p2(self):
-        console.log(get_puzzle(self.day, self.year, part=2))
+        self._print_puzzle(part=2)
+
+    def _print_puzzle(self, part: int):
+        try:
+            console.log(get_puzzle(self.day, self.year, part=part))
+        except PuzzleNotAvailableError as e:
+            console.log(f"[yellow]{e}[/yellow]")
 
     def get_input(self):
         return get_input(year=self.year, day=self.day)
 
     def assert_p1(self, inp: str, expected: Any):
-        res = None
-        with print_perf("assert part1"):
-            res = self.part_1(inp)
-
-        if res is None:
-            console.log(f"[red]part_1 returned [white]None[/white] for input:[/red]\n{inp[:100]}")
-            sys.exit(10)
-        if res != expected:
-            console.log(
-                f"[red]part_1 returned [white]{res}[/white] instead of expected [white]{expected}[/white]"
-                f" for input:[/red]\n{inp[:100]}"
-            )
-            sys.exit(11)
+        self._assert(self._solver(1), inp, expected, part=1)
 
     def assert_p2(self, inp: str, expected: Any):
-        res = None
-        with print_perf("assert part2"):
-            res = self.part_2(inp)
+        self._assert(self._solver(2), inp, expected, part=2)
+
+    def _assert(self, solver: Callable[[str], Any], inp: str, expected: Any, part: int):
+        with print_perf(f"assert part{part}"):
+            res = solver(inp)
 
         if res is None:
-            console.log(f"[red]part_2 returned [white]None[/white] for input:[/red]\n{inp[:100]}")
-            sys.exit(20)
+            console.log(f"[red]part_{part} returned [white]None[/white] for input:[/red]\n{inp[:100]}")
+            sys.exit(part * 10)
         if res != expected:
             console.log(
-                f"[red]part_2 returned [white]{res}[/white] instead of expected [white]{expected}[/white]"
+                f"[red]part_{part} returned [white]{res}[/white] instead of expected [white]{expected}[/white]"
                 f" for input:[/red]\n{inp[:100]}"
             )
-            sys.exit(21)
+            sys.exit(part * 10 + 1)
 
-    def submit_p1(self, answer: Any | None = None):
-        inp = self.get_input()
-        with print_perf(PART_1_RETURN_STR) as perf:
-            answer = self.part_1(inp)
-            perf.value = answer
-        submit(year=self.year, day=self.day, level=1, answer=answer)
+    def _solver(self, part: int) -> Callable[[str], Any]:
+        solver = self.part_1 if part == 1 else self.part_2
+        if solver is None:
+            msg = f"AoC was created without a part_{part} function"
+            raise TypeError(msg)
+        return solver
 
-    def submit_p2(self, answer: Any | None = None):
-        inp = self.get_input()
-        with print_perf(PART_2_RETURN_STR) as perf:
-            answer = self.part_2(inp)
-            perf.value = answer
-        submit(year=self.year, day=self.day, level=2, answer=answer)
+    def submit_p1(self, answer: Any | None = None) -> SubmitStatus:
+        """Submit part 1. Without an `answer`, solve the puzzle input with `part_1` and submit the result."""
+        return self._submit(1, answer)
 
-    def submit_p1_benchmark(self):
-        inp = self.get_input()
-        num_loops, total_time = Timer(lambda: self.part_1(inp)).autorange()
-        console.log(f"{format_time(total_time / num_loops)} to {PART_1_RETURN_STR}")
-        submit(year=self.year, day=self.day, level=1, answer=self.part_1(inp))
+    def submit_p2(self, answer: Any | None = None) -> SubmitStatus:
+        """Submit part 2. Without an `answer`, solve the puzzle input with `part_2` and submit the result."""
+        return self._submit(2, answer)
 
-    def submit_p2_benchmark(self):
+    def _submit(self, level: int, answer: Any | None) -> SubmitStatus:
+        if answer is None:
+            solver = self._solver(level)
+            inp = self.get_input()
+            with print_perf(PART_1_RETURN_STR if level == 1 else PART_2_RETURN_STR) as perf:
+                answer = solver(inp)
+                perf.value = answer
+        return submit_answer(year=self.year, day=self.day, level=level, answer=answer)
+
+    def submit_p1_benchmark(self) -> SubmitStatus:
+        return self._submit_benchmark(1)
+
+    def submit_p2_benchmark(self) -> SubmitStatus:
+        return self._submit_benchmark(2)
+
+    def _submit_benchmark(self, level: int) -> SubmitStatus:
+        solver = self._solver(level)
         inp = self.get_input()
-        num_loops, total_time = Timer(lambda: self.part_2(inp)).autorange()
-        console.log(f"{format_time(total_time / num_loops)} to {PART_2_RETURN_STR}")
-        submit(year=self.year, day=self.day, level=2, answer=self.part_2(inp))
+        answer = solver(inp)
+        num_loops, total_time = Timer(lambda: solver(inp)).autorange()
+        label = PART_1_RETURN_STR if level == 1 else PART_2_RETURN_STR
+        console.log(f"{format_time(total_time / num_loops)} to {label}")
+        return submit_answer(year=self.year, day=self.day, level=level, answer=answer)
+
+
+def _get(url: str, *, session: str | None) -> requests.Response:
+    return requests.get(
+        url,
+        cookies={"session": session} if session else None,
+        headers=HEADERS,
+        timeout=10,
+    )
+
+
+def _require_session() -> str:
+    if not AOC_SESSION:
+        raise AoCError(AOC_NOT_SET_MSG)
+    return AOC_SESSION
 
 
 @cache
 def get_puzzle(day: int, year: int, part: int) -> str:
     console.log("Fetching puzzle text from server")
-    result = requests.get(
-        f"{AOC_URL}/{year}/day/{day}",
-        cookies={"session": AOC_SESSION} if AOC_SESSION else None,
-        timeout=10,
-    )
-    assert result.status_code == 200, result.text
+    result = _get(f"{AOC_URL}/{year}/day/{day}", session=AOC_SESSION)
+    if result.status_code != 200:
+        msg = f"Could not fetch the puzzle for {year} day {day} ({result.status_code}): {result.text.strip()}"
+        raise PuzzleNotAvailableError(msg)
 
     soup = BeautifulSoup(result.text, features="html.parser")
+    articles = soup.body.main.find_all("article")
+    if len(articles) < part:
+        # Raised rather than returned so a "not available yet" answer is never cached.
+        msg = f"Part {part} is not available yet"
+        raise PuzzleNotAvailableError(msg)
 
-    index = part - 1
-    if len(soup.body.main.findAll("article")) < index:
-        return f"Part {part} Not yet available"
-
-    return soup.body.main.findAll("article")[part - 1].get_text()
+    return articles[part - 1].get_text()
 
 
 @cache
 def get_input(year: int, day: int) -> str:
-    assert AOC_SESSION, AOC_NOT_SET_MSG
+    session = _require_session()
     console.log("Fetching from server")
-    result = requests.get(
-        f"{AOC_URL}/{year}/day/{day}/input",
-        cookies={"session": AOC_SESSION},
-        timeout=10,
-    )
-    assert result.status_code == 200, (f"{AOC_URL}/{year}/day/{day}/input", result.text)
+    result = _get(f"{AOC_URL}/{year}/day/{day}/input", session=session)
+    if result.status_code != 200:
+        msg = f"Could not fetch {AOC_URL}/{year}/day/{day}/input ({result.status_code}): {result.text.strip()}"
+        raise AoCError(msg)
 
     return result.text
 
 
+def parse_submit_response(text: str) -> SubmitStatus:
+    """Classify the message adventofcode.com shows after an answer is submitted."""
+    if "That's the right answer" in text:
+        return "correct"
+    if "That's not the right answer" in text:
+        return "incorrect"
+    if "You gave an answer too recently" in text:
+        return "too_recent"
+    if "You don't seem to be solving the right level" in text:
+        return "already_solved"
+    return "unknown"
+
+
+# The cache key is derived from the function name and arguments (keyword names included), so keep both stable:
+# renaming it would resubmit every answer (including known wrong ones) that was ever cached.
 @cache
-def submit(year: int, day: int, level: int, answer: Any):
-    assert AOC_SESSION, AOC_NOT_SET_MSG
+def submit(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
+    """Submit an answer once. The response is cached so the same answer is never submitted twice.
+
+    Raises AnswerTooRecentError (which isn't cached) when adventofcode.com asks us to wait.
+    """
+    session = _require_session()
     console.log(f"Posting [bold]{answer}[/bold] for {day=} {level=}")
-    if not answer:
-        console.log("Skipping submission", answer)
-        return
     result = requests.post(
         f"{AOC_URL}/{year}/day/{day}/answer",
         {"level": level, "answer": answer},
-        cookies={"session": AOC_SESSION},
+        cookies={"session": session},
+        headers=HEADERS,
         timeout=10,
     )
-    assert result.status_code == 200, result.text
+    if result.status_code != 200:
+        msg = f"Submitting the answer failed ({result.status_code}): {result.text.strip()}"
+        raise AoCError(msg)
     soup = BeautifulSoup(result.text, features="html.parser")
-    console.log(soup.body.main.article.get_text())
+    text = soup.body.main.article.get_text() if soup.body and soup.body.main and soup.body.main.article else ""
+    status = parse_submit_response(text)
+    color = {"correct": "green", "incorrect": "red", "too_recent": "yellow"}.get(status, "white")
+    console.log(f"[{color}]{text.strip()}[/{color}]")
+    if status == "too_recent":
+        raise AnswerTooRecentError(text.strip())
+    return status
+
+
+def submit_answer(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
+    """Submit an answer unless it's empty or was already submitted. Never raises for rate limiting."""
+    if answer is None or str(answer).strip() == "":
+        console.log(f"Skipping submission of empty answer {answer!r} for {day=} {level=}")
+        return "skipped"
+    try:
+        # Keyword arguments are part of the cache key: keep calling it exactly like this.
+        # Answers cached before statuses were tracked come back as None: they were submitted, the outcome is unknown.
+        return submit(year=year, day=day, level=level, answer=answer) or "unknown"
+    except AnswerTooRecentError:
+        return "too_recent"

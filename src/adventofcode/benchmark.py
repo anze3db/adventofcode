@@ -75,7 +75,11 @@ class Result:
         return int(self.part1 > 0) + int(self.part2 > 0)
 
     def to_dict(self) -> dict[str, Any]:
-        return asdict(self)
+        data = asdict(self)
+        # Six significant digits keep benchmarks.json diffs readable without rounding sub-microsecond times to 0
+        data["part1"] = float(f"{self.part1:.6g}")
+        data["part2"] = float(f"{self.part2:.6g}")
+        return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> "Result":
@@ -114,6 +118,7 @@ def parse_timing_output(output: str) -> tuple[float, float]:
     The AoC class outputs lines like:
     - "0.12ms to return part1 result: 42"
     - "1.45s to return part2 result: 1337"
+    - "81.00ns to return part1 result: 7"
     """
     units_per_second = {"ns": 1e9, "ms": 1000, "s": 1}
     times = []

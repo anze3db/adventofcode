@@ -14,6 +14,8 @@ FIRST_TWELVE_DAY_YEAR = 2025
 def format_time(seconds: float) -> str:
     if seconds <= 0.0:
         return "-"
+    if seconds < 1e-5:
+        return f"{seconds * 1e9:.2f}ns"
     if seconds < 1:
         return f"{seconds * 1000:.2f}ms"
     return f"{seconds:.2f}s"

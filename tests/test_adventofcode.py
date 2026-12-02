@@ -10,7 +10,7 @@ import adventofcode
 from adventofcode import auth, benchmark, cli, puzzle
 from adventofcode.__about__ import __version__
 from adventofcode.benchmark import Result, split_day_name
-from adventofcode.utils import AOC_TZ, is_last_day, num_days, parse_day, unlock_time
+from adventofcode.utils import AOC_TZ, format_time, is_last_day, num_days, parse_day, unlock_time
 
 
 def test_version():
@@ -744,7 +744,7 @@ def test_results_round_trip(tmp_path: Path):
     benchmark.save_results(path, results, 2026)
     loaded = benchmark.load_results(path)
 
-    assert loaded == {**results, "02.py": ok("02.py", 0.123457, 2.0, **MEASURED)}
+    assert loaded == results
     assert [r["file"] for r in json.loads(path.read_text())["results"]] == ["01.py", "02.py"]
 
 
@@ -790,6 +790,18 @@ def test_benchmark_folder(year_dir: Path):
     assert readme.startswith("# Advent of Code 2024 🎄")
     assert "[02-alt.py](02-alt.py) · 2 versions" in readme
     assert "**Other versions**" in readme
+
+
+def test_benchmark_keeps_sub_microsecond_timing(year_dir: Path):
+    path = year_dir / "02-alt.py"
+    path.write_text(timing_script("1.00ms", format_time(81e-9)))
+
+    assert benchmark.run_benchmark(path, 2024) == 0
+
+    result = stored(year_dir)[path.name]
+    assert result.part2 == 81e-9
+    assert result.parts_solved == 2
+    assert "81.00ns" in (year_dir / "README.md").read_text()
 
 
 def test_benchmark_single_day_keeps_other_days(year_dir: Path):

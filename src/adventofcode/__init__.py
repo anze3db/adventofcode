@@ -113,7 +113,8 @@ def print_perf(typ=""):
     t0 = time.perf_counter()
     result = PerfResult()
     yield result
-    diff = time.perf_counter() - t0
+    # A coarse clock can measure 0 for a very fast part, and a 0 time reads as "no answer" in the benchmark
+    diff = max(time.perf_counter() - t0, 1e-9)
     if result.value is not None:
         console.log(f"{format_time(diff)} to {typ}: {result.value}")
     else:

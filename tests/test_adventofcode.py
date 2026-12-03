@@ -10,7 +10,7 @@ import adventofcode
 from adventofcode import auth, benchmark, cli, puzzle
 from adventofcode.__about__ import __version__
 from adventofcode.benchmark import Result, split_day_name
-from adventofcode.utils import AOC_TZ, is_last_day, num_days, parse_day, unlock_time
+from adventofcode.utils import AOC_TZ, format_time, is_last_day, num_days, parse_day, unlock_time
 
 
 def test_version():
@@ -592,6 +592,7 @@ def timing_script(part1: str = "0.50ms", part2: str = "1.50ms") -> str:
         ("2s to return part1 result: 1", (2.0, 0.0)),
         # Only the unit before "to return" counts, not an "ms" in the answer
         ("1.50s to return part2 result: 5 items", (0.0, 1.5)),
+        ("81.00ns to return part1 result: 1", (81e-9, 0.0)),
         ("no timings here", (0.0, 0.0)),
     ],
 )
@@ -733,6 +734,25 @@ def test_render_markdown_with_versions():
     assert lines[-1] == "Measured with Python 3.13.1, 3.14.8 on macOS arm64, last run 2026-12-05."
 
 
+@pytest.mark.parametrize(
+    ("seconds", "expected"),
+    [(0.0, "-"), (81e-9, "81.00ns"), (4e-6, "4000.00ns"), (1e-5, "0.01ms"), (0.5, "500.00ms"), (2.0, "2.00s")],
+)
+def test_format_time(seconds: float, expected: str):
+    assert format_time(seconds) == expected
+
+
+@pytest.mark.parametrize("seconds", [81e-9, 4e-7, 4e-6])
+def test_fast_times_survive_format_and_storage(tmp_path: Path, seconds: float):
+    parsed, _ = benchmark.parse_timing_output(f"{format_time(seconds)} to return part1 result: 1")
+    path = tmp_path / "benchmarks.json"
+    benchmark.save_results(path, {"01.py": ok("01.py", parsed)}, 2026)
+
+    loaded = benchmark.load_results(path)["01.py"]
+    assert loaded.part1 == pytest.approx(seconds)
+    assert loaded.parts_solved == 1
+
+
 def test_markdown_link_is_url_quoted():
     assert benchmark.markdown_link("03 fast.py") == "[03 fast.py](03%20fast.py)"
 
@@ -790,6 +810,18 @@ def test_benchmark_folder(year_dir: Path):
     assert readme.startswith("# Advent of Code 2024 🎄")
     assert "[02-alt.py](02-alt.py) · 2 versions" in readme
     assert "**Other versions**" in readme
+
+
+def test_benchmark_keeps_sub_microsecond_timing(year_dir: Path):
+    path = year_dir / "02-alt.py"
+    path.write_text(timing_script("1.00ms", format_time(81e-9)))
+
+    assert benchmark.run_benchmark(path, 2024) == 0
+
+    result = stored(year_dir)[path.name]
+    assert result.part2 == 81e-9
+    assert result.parts_solved == 2
+    assert "81.00ns" in (year_dir / "README.md").read_text()
 
 
 def test_benchmark_single_day_keeps_other_days(year_dir: Path):

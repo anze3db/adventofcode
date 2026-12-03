@@ -76,9 +76,9 @@ class Result:
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
-        # Rounded to the microsecond so benchmarks.json diffs stay readable
-        data["part1"] = round(self.part1, 6)
-        data["part2"] = round(self.part2, 6)
+        # Six significant digits keep benchmarks.json diffs readable without rounding sub-microsecond times to 0
+        data["part1"] = float(f"{self.part1:.6g}")
+        data["part2"] = float(f"{self.part2:.6g}")
         return data
 
     @classmethod
@@ -118,13 +118,14 @@ def parse_timing_output(output: str) -> tuple[float, float]:
     The AoC class outputs lines like:
     - "0.12ms to return part1 result: 42"
     - "1.45s to return part2 result: 1337"
+    - "81.00ns to return part1 result: 7"
     """
+    units_per_second = {"ns": 1e9, "ms": 1000, "s": 1}
     times = []
     for label in (PART_1_RETURN_STR, PART_2_RETURN_STR):
         seconds = 0.0
-        for match in re.finditer(rf"(\d+(?:\.\d+)?)(ms|s) to {re.escape(label)}", output):
-            value = float(match.group(1))
-            seconds = value / 1000 if match.group(2) == "ms" else value
+        for match in re.finditer(rf"(\d+(?:\.\d+)?)(ns|ms|s) to {re.escape(label)}", output):
+            seconds = float(match.group(1)) / units_per_second[match.group(2)]
         times.append(seconds)
     return times[0], times[1]
 

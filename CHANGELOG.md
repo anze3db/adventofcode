@@ -11,6 +11,23 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 
 ## Unreleased
 
+## [26.3](https://github.com/anze3db/adventofcode/releases/tag/26.3) - 2026-12-03
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+### What's Changed
+#### 🧰 Maintenance
+* Bump the "monthly" group with 3 updates across multiple ecosystems by @dependabot[bot] in https://github.com/anze3db/adventofcode/pull/75
+#### Other changes
+* Fix benchmark results for fast solutions by @baloncek2662 in https://github.com/anze3db/adventofcode/pull/76
+
+
+**Full Changelog**: https://github.com/anze3db/adventofcode/compare/26.2...26.3
+
+### Contributors
+
+Thank you to everyone who contributed to this release: @anze3db, @baloncek2662
+
 ## [26.2](https://github.com/anze3db/adventofcode/releases/tag/26.2) - 2026-11-30
 
 ### Highlights

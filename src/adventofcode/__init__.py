@@ -15,6 +15,7 @@ import requests
 from bs4 import BeautifulSoup
 from dotenv import load_dotenv
 from rich.console import Console
+from rich.markup import escape
 
 from adventofcode.__about__ import __version__
 from adventofcode.auth import read_saved_session
@@ -116,7 +117,7 @@ def print_perf(typ=""):
     # A coarse clock can measure 0 for a very fast part, and a 0 time reads as "no answer" in the benchmark
     diff = max(time.perf_counter() - t0, 1e-9)
     if result.value is not None:
-        console.log(f"{format_time(diff)} to {typ}: {result.value}")
+        console.log(f"{format_time(diff)} to {typ}: {escape(str(result.value))}")
     else:
         console.log(f"{format_time(diff)} to {typ}")
 
@@ -155,7 +156,7 @@ class AoC:
         try:
             console.print(to_rich(get_puzzle_html(self.day, self.year, part=part)))
         except PuzzleNotAvailableError as e:
-            console.log(f"[yellow]{e}[/yellow]")
+            console.log(f"[yellow]{escape(str(e))}[/yellow]")
 
     def get_puzzle(self, part: int, format: PuzzleFormat = "text") -> str:  # noqa: A002
         """The puzzle description for a part, as plain text, Markdown or HTML."""
@@ -175,12 +176,13 @@ class AoC:
             res = solver(inp)
 
         if res is None:
-            console.log(f"[red]part_{part} returned [white]None[/white] for input:[/red]\n{inp[:100]}")
+            console.log(f"[red]part_{part} returned [white]None[/white] for input:[/red]\n{escape(inp[:100])}")
             sys.exit(part * 10)
         if res != expected:
             console.log(
-                f"[red]part_{part} returned [white]{res}[/white] instead of expected [white]{expected}[/white]"
-                f" for input:[/red]\n{inp[:100]}"
+                f"[red]part_{part} returned [white]{escape(str(res))}[/white]"
+                f" instead of expected [white]{escape(str(expected))}[/white]"
+                f" for input:[/red]\n{escape(inp[:100])}"
             )
             sys.exit(part * 10 + 1)
 
@@ -345,7 +347,7 @@ def submit(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
     Raises AnswerTooRecentError (which isn't cached) when adventofcode.com asks us to wait.
     """
     session = _require_session()
-    console.log(f"Posting [bold]{answer}[/bold] for {day=} {level=}")
+    console.log(f"Posting [bold]{escape(str(answer))}[/bold] for {day=} {level=}")
     result = requests.post(
         f"{AOC_URL}/{year}/day/{day}/answer",
         {"level": level, "answer": answer},
@@ -362,7 +364,7 @@ def submit(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
     text = soup.body.main.article.get_text() if soup.body and soup.body.main and soup.body.main.article else ""
     status = parse_submit_response(text)
     color = {"correct": "green", "incorrect": "red", "too_recent": "yellow"}.get(status, "white")
-    console.log(f"[{color}]{text.strip()}[/{color}]")
+    console.log(f"[{color}]{escape(text.strip())}[/{color}]")
     if status == "too_recent":
         raise AnswerTooRecentError(text.strip())
     return status
@@ -371,7 +373,7 @@ def submit(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
 def submit_answer(year: int, day: int, level: int, answer: Any) -> SubmitStatus:
     """Submit an answer unless it's empty or was already submitted. Never raises for rate limiting."""
     if answer is None or str(answer).strip() == "":
-        console.log(f"Skipping submission of empty answer {answer!r} for {day=} {level=}")
+        console.log(f"Skipping submission of empty answer {escape(repr(answer))} for {day=} {level=}")
         return "skipped"
     try:
         # Keyword arguments are part of the cache key: keep calling it exactly like this.

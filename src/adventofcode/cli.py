@@ -9,6 +9,7 @@ from textwrap import dedent
 import requests
 from dotenv import dotenv_values, load_dotenv, set_key
 from rich.console import Console
+from rich.markup import escape
 
 from adventofcode import AOC_URL, SOLVED_STATUSES, AoC, AoCError, current_session, whoami
 from adventofcode.auth import clean_session, save_session
@@ -123,7 +124,7 @@ def login(token: str | None = None) -> int:
     try:
         user = whoami(session)
     except (AoCError, requests.RequestException) as e:
-        console.print(f"[red]Could not check the cookie with adventofcode.com: {e}[/red]")
+        console.print(f"[red]Could not check the cookie with adventofcode.com: {escape(str(e))}[/red]")
         return 1
     if user is None:
         console.print(
@@ -351,7 +352,7 @@ def main() -> None:
             try:
                 sys.exit(run(args.filepath, benchmark=args.benchmark))
             except AoCError as e:
-                console.log(f"[red]{e}[/red]")
+                console.log(f"[red]{escape(str(e))}[/red]")
                 sys.exit(1)
         case _:
             parser.print_help()

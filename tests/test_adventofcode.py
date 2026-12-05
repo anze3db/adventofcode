@@ -221,6 +221,20 @@ def test_aoc_submits_explicit_answer(monkeypatch: pytest.MonkeyPatch):
     assert submitted == [{"year": 2025, "day": 1, "level": 1, "answer": "42"}]
 
 
+@pytest.mark.parametrize(
+    ("result", "exit_code"),
+    [(None, 10), ("[/b]", 11)],
+)
+def test_failed_assert_prints_input_with_brackets(
+    capsys: pytest.CaptureFixture[str], result: str | None, exit_code: int
+):
+    aoc = adventofcode.AoC(day=1, year=2025, part_1=lambda _: result)
+    with pytest.raises(SystemExit) as exc:
+        aoc.assert_p1("[A] [/A]\n[/2]", "[/c]")
+    assert exc.value.code == exit_code
+    assert "[A] [/A]" in capsys.readouterr().out
+
+
 def test_aoc_without_solver_needs_an_answer():
     aoc = adventofcode.AoC(day=1, year=2025)
     with pytest.raises(TypeError, match="part_2"):

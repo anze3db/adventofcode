@@ -11,6 +11,22 @@ prepared (see [RELEASING.md](https://github.com/anze3db/adventofcode/blob/main/R
 
 ## Unreleased
 
+## [26.4](https://github.com/anze3db/adventofcode/releases/tag/26.4) - 2026-12-05
+
+### Changes
+
+* Escape puzzle input and answers in Rich console output
+
+<!-- Release notes generated using configuration in .github/release.yml at main -->
+
+
+
+**Full Changelog**: https://github.com/anze3db/adventofcode/compare/26.3...26.4
+
+### Contributors
+
+Thank you to everyone who contributed to this release: @anze3db
+
 ## [26.3](https://github.com/anze3db/adventofcode/releases/tag/26.3) - 2026-12-03
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->
